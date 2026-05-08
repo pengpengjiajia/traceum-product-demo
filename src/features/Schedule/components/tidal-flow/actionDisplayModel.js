@@ -5,6 +5,8 @@ import {
     hasActionTimeAnchor,
 } from '../../utils/actionTime';
 
+const INLINE_IMAGE_REGEX = /!\[[^\]]*]\(([^)]+)\)/g;
+
 export const normalizeActionCardText = (value) => String(value || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]+)`/g, '$1')
@@ -32,6 +34,50 @@ const getActionCardDescription = (action, linkedThoughts, actionTitle) => {
     const text = directText || fallbackText;
     if (!text || text === actionTitle) return '';
     return text;
+};
+
+const parseImageList = (value) => {
+    if (Array.isArray(value)) {
+        return value.filter((uri) => typeof uri === 'string' && uri.trim());
+    }
+    if (!value || typeof value !== 'string') {
+        return [];
+    }
+
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    try {
+        const parsed = JSON.parse(trimmed);
+        return Array.isArray(parsed)
+            ? parsed.filter((uri) => typeof uri === 'string' && uri.trim())
+            : [];
+    } catch {
+        return /^(file|content|asset|https?|data):/.test(trimmed) ? [trimmed] : [];
+    }
+};
+
+const extractInlineImageUris = (value) => {
+    const text = String(value || '');
+    if (!text) return [];
+    const uris = [];
+    text.replace(INLINE_IMAGE_REGEX, (_match, uri) => {
+        const cleaned = String(uri || '').trim();
+        if (cleaned) uris.push(cleaned);
+        return _match;
+    });
+    return uris;
+};
+
+const getActionCardImageUris = (action, linkedThoughts = []) => {
+    const candidates = [
+        ...extractInlineImageUris(action?.content || action?.description || ''),
+        ...parseImageList(action?.images),
+        ...linkedThoughts.flatMap((thought) => [
+            ...extractInlineImageUris(thought?.content || ''),
+            ...parseImageList(thought?.images),
+        ]),
+    ];
+    return Array.from(new Set(candidates)).slice(0, 6);
 };
 
 const compactMetaText = (value, maxLength = 18) => {
@@ -77,8 +123,12 @@ export const getActionMetaItems = (action, linkedThoughts) => {
     return items.slice(0, 3);
 };
 
-export const buildActionRowDisplayModel = (action, linkedThoughts = []) => {
-    const title = action?.title?.trim() || '行动';
+export const buildActionRowDisplayModel = (
+    action,
+    linkedThoughts = [],
+    t = (_key, fallback) => fallback,
+) => {
+    const title = action?.title?.trim() || t('domain.nodeTypes.habit', '行动');
 
     return {
         checked: Boolean(action?._isChecked),
@@ -88,6 +138,7 @@ export const buildActionRowDisplayModel = (action, linkedThoughts = []) => {
         durationLabel: formatActionDuration(action),
         title,
         description: getActionCardDescription(action, linkedThoughts, title),
+        imageUris: getActionCardImageUris(action, linkedThoughts),
         metaItems: getActionMetaItems(action, linkedThoughts),
     };
 };

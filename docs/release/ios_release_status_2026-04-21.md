@@ -1,4 +1,4 @@
-# 有迹 App — iOS 发布状态快照
+# Traceum — iOS 发布状态快照
 
 > 日期：2026-04-28
 > 用途：记录本轮 iOS-first 发布窗口的真实执行结果，避免再次靠口头记忆判断“现在大概做到哪了”。
@@ -51,7 +51,7 @@
 
 这些值现在都已对齐到：
 
-- App 名：`有迹`
+- App 名：`Traceum`
 - Bundle id：`com.luopengjia.memorywarehouse`
 
 ### 1.4 最新运行证据

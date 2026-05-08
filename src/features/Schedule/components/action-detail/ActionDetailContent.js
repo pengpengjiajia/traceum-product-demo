@@ -2,6 +2,7 @@ import React from "react";
 import { Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import ActionDetailLinkedEntitiesSection from "./ActionDetailLinkedEntitiesSection";
 import ActionDetailScheduleSection from "./ActionDetailScheduleSection";
@@ -33,6 +34,7 @@ const normalizeActionText = (value) => {
 };
 
 const ActionDetailContent = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     ac,
     styles,
@@ -51,6 +53,7 @@ const ActionDetailContent = ({ detail }) => {
     setShowUnitPicker,
     localHabit,
     content,
+    images,
     displayParent,
     handleSaveTitle,
     handleOpenThoughtTemplate,
@@ -60,7 +63,8 @@ const ActionDetailContent = ({ detail }) => {
 
   const linkedEntityList = isCreateMode ? createLinkedItems : linkedItems;
   const actionText = normalizeActionText(isCreateMode ? createNote : content);
-  const hasActionText = actionText.length > 0;
+  const hasActionImages = Array.isArray(images) && images.length > 0;
+  const hasActionText = actionText.length > 0 || hasActionImages;
   const breadcrumbColor = displayParent ? ac.text2 : ac.text1;
 
   return (
@@ -84,7 +88,7 @@ const ActionDetailContent = ({ detail }) => {
           onBlur={handleSaveTitle}
           onSubmitEditing={handleSaveTitle}
           returnKeyType="done"
-          placeholder="输入行动名称..."
+          placeholder={t("planning.detail.actionNamePlaceholder", "输入行动名称...")}
           placeholderTextColor="#C7C7CC"
         />
       ) : (
@@ -109,7 +113,9 @@ const ActionDetailContent = ({ detail }) => {
           style={[styles.breadcrumbLabel, { color: breadcrumbColor }]}
           numberOfLines={1}
         >
-          {displayParent ? displayParent.title : "关联个人项目"}
+          {displayParent
+            ? displayParent.title
+            : t("planning.detail.linkedPersonalProject", "关联个人项目")}
         </Text>
         <Ionicons
           name="chevron-forward"
@@ -134,7 +140,6 @@ const ActionDetailContent = ({ detail }) => {
       <ActionDetailScheduleSection detail={detail} />
 
       <Bounceable
-        disabled={isCreateMode}
         onPress={handleOpenThoughtTemplate}
         contentStyle={styles.actionPlainTextBox}
       >
@@ -144,21 +149,23 @@ const ActionDetailContent = ({ detail }) => {
           color={ac.text3}
           style={styles.actionPlainTextIcon}
         />
-        <Text style={styles.actionPlainTextLabel}>备注</Text>
+        <Text style={styles.actionPlainTextLabel}>
+          {t("planning.detail.note", "备注")}
+        </Text>
         <Text
           style={[styles.actionPlainText, { color: hasActionText ? ac.text2 : ac.text3 }]}
           numberOfLines={1}
         >
-          {hasActionText ? actionText : "添加备注"}
+          {actionText || (hasActionImages
+            ? t("planning.detail.noteWithImages", "已添加备注")
+            : t("planning.detail.addNote", "添加备注"))}
         </Text>
-        {!isCreateMode && (
-          <Ionicons
-            name="chevron-forward"
-            size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
-            color={ac.text3}
-            style={styles.actionPlainTextChevron}
-          />
-        )}
+        <Ionicons
+          name="chevron-forward"
+          size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
+          color={ac.text3}
+          style={styles.actionPlainTextChevron}
+        />
       </Bounceable>
 
       <ActionDetailLinkedEntitiesSection

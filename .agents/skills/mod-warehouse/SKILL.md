@@ -76,6 +76,13 @@ description: 涉及仓库/实体系统修改，或询问仓库/实体模块是�
 | 🔴 **仓库页 LayoutAnimation 兼容必须走共享 helper** | `DraggablePillRow` / `AddItemScreen` 若需要开启 Android `LayoutAnimation` 支持，只能调用共享 `enableLayoutAnimationExperimental()`，禁止组件内再写 `Platform.OS === 'android'` |
 | 🟡 **实体价值馆只读入口** | EntityValueMuseumScreen 只做“日期 + 价格 → 日均持有价”的价值记录浏览与跳转实体详情；列表必须展示价值区间、持有天数、单项日均值和总价；顶部主指标必须展示所有单项日均值的加总；不得在馆内复刻仓库首页、分类胶囊、编辑模式或删除生命周期 |
 
+## 国际化边界（中英文切换）
+
+- 仓库模块所有系统 UI 文案必须走 `useLanguage().t(...)` 或仓库显示 helper；包括页面标题、按钮、弹窗、状态文案、数据项 label、空态、回望馆入口和旧物博物馆详情。
+- 数据库存储的生命周期枚举和模板字段真相源保持中文 canonical 值，例如 `正在使用`、`冷落期`、`告别`、`日期`、`价格`、`开始落灰`、`告别日期`。显示时通过 `src/features/Warehouse/utils/displayLabels.js` 转换，禁止把英文值写回数据库。
+- 用户内容不翻译：实体名称、副标题、小记、标签、用户自定义分类名、用户自定义模板字段名和用户输入的数值都按原文展示。
+- `ItemCard` / `StackDetailScreen` / `MuseumDetailScreen` / `EntityValueMuseumScreen` / `DataCenterScreen` 这类跨入口页面必须同时验证中文与英文模式；只允许系统 chrome 变化，用户内容和数据关系不能变化。
+
 ## 核查清单
 
 - [ ] 🔴 category_id 指向叶子分类？
@@ -92,6 +99,8 @@ description: 涉及仓库/实体系统修改，或询问仓库/实体模块是�
 - [ ] 🟡 白板初始化顺序正确（groups → positions）？
 - [ ] 🟡 模板切换保留核心字段？
 - [ ] 🟡 退出编辑模式时同时重置 isMoveMode 和 moveTargetCatId？
+- [ ] 🟡 英文模式下系统文案已翻译，但实体标题 / 小记 / 自定义分类名未被自动翻译？
+- [ ] 🟡 生命周期枚举和模板字段没有被英文写回数据库，只在展示层翻译？
 
 ## 交叉引用
 

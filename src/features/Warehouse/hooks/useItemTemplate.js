@@ -21,7 +21,9 @@ import {
   updateDetailTemplate,
   deleteDetailTemplate,
 } from '@shared/database';
+import { useLanguage } from "@shared/i18n";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
+import { getWarehouseDetailLabel } from "../utils/displayLabels";
 
 const DATE_LABEL = "日期";
 const PRICE_LABEL = "价格";
@@ -133,6 +135,8 @@ const getInitialDetailTemplateId = (item) =>
   item?.detailTemplateId || item?.detail_template_id || CUSTOM_DETAIL_MODE;
 
 export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
+  const { t } = useLanguage();
+
   // ── 状态 ──
   const [customFields, setCustomFieldsState] = useState(() => {
     return getInitialCustomFields(item);
@@ -297,12 +301,12 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
   const handleOpenAddBlock = useCallback(() => {
     const commonBlocks = ['购买动机', '阅读动机', '核心收获', '搭配场景'];
     openPicker({
-      title: '添加区块',
-      subtitle: '选择一个模板或新建',
+      title: t("warehouse.detail.addBlock", "添加区块"),
+      subtitle: t("warehouse.detail.chooseTemplateOrNew", "选择一个模板或新建"),
       showInput: false,
       options: [
         ...commonBlocks.map(blockTitle => ({
-          label: blockTitle,
+          label: getWarehouseDetailLabel(blockTitle, t),
           onPress: () => {
             setCustomFields(prev => [
               ...prev,
@@ -312,15 +316,15 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
         })),
         {
           icon: '✨',
-          label: '新建自定义区块',
+          label: t("warehouse.detail.newCustomBlock", "新建自定义区块"),
           onPress: () => {
             openPicker({
-              title: '新建区块',
-              subtitle: '请输入区块标题',
+              title: t("warehouse.detail.newBlock", "新建区块"),
+              subtitle: t("warehouse.detail.enterBlockTitle", "请输入区块标题"),
               showInput: true,
               options: [],
-              inputPlaceholder: '输入区块标题',
-              inputSubmitLabel: '创建',
+              inputPlaceholder: t("warehouse.detail.blockTitlePlaceholder", "输入区块标题"),
+              inputSubmitLabel: t("common.create", "创建"),
               onInputSubmit: (title) => {
                 setCustomFields(prev => [
                   ...prev,
@@ -335,7 +339,7 @@ export function useItemTemplate({ item, openPicker, onCustomFieldsChange }) {
         },
       ],
     });
-  }, [openPicker, setCustomFields, setFieldTemplates]);
+  }, [openPicker, setCustomFields, setFieldTemplates, t]);
 
   const syncActiveTemplateInfoFields = useCallback(
     async (nextBasicProperties) => {

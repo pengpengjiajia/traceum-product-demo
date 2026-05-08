@@ -3,6 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
+import { useLanguage } from "@shared/i18n";
 import { HOME_TEXT, READING } from "@shared/theme";
 import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 import HabitLogsSection from "./HabitLogsSection";
@@ -41,6 +42,8 @@ export default function ItemNotesSection({
   mentionedDiaries,
   navigation,
 }) {
+  const { t } = useLanguage();
+
   if (status === "待购买") {
     return null;
   }
@@ -58,7 +61,11 @@ export default function ItemNotesSection({
       }}
     >
       <SectionHeaderRow
-        title={<Text style={[headingStyle, { marginBottom: 0 }]}>实体小记</Text>}
+        title={
+          <Text style={[headingStyle, { marginBottom: 0 }]}>
+            {t("warehouse.detail.entityNotes", "实体小记")}
+          </Text>
+        }
         style={{ marginBottom: 15 }}
         right={
           <InlineIconButton
@@ -84,7 +91,11 @@ export default function ItemNotesSection({
       {thoughtMentions.length > 0 && (
         <View style={{ marginTop: 20 }}>
           <SectionHeaderRow
-            title={<Text style={[headingStyle, { marginBottom: 0 }]}>被提及</Text>}
+            title={
+              <Text style={[headingStyle, { marginBottom: 0 }]}>
+                {t("warehouse.detail.mentioned", "被提及")}
+              </Text>
+            }
             style={{ marginBottom: 10 }}
           />
           {thoughtMentions.map((thought, index) => (
@@ -103,7 +114,7 @@ export default function ItemNotesSection({
                   <View style={styles.mentionHeaderRow}>
                     <View style={styles.mentionTitleRow}>
                       <Text style={styles.mentionTitleText} numberOfLines={1}>
-                        {thought.title || "被提及"}
+                        {thought.title || t("warehouse.detail.mentioned", "被提及")}
                       </Text>
                     </View>
                     <Text style={styles.mentionDateText}>{thought.date}</Text>

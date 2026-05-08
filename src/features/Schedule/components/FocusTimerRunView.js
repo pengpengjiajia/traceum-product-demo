@@ -6,6 +6,7 @@ import Svg, { Circle } from "react-native-svg";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { SelectionPillSurface } from "@shared/components/ui/SelectionPill";
 import { COLOR } from "@shared/theme";
+import { useLanguage } from "@shared/i18n";
 import s from "./FocusTimer.styles";
 
 const RING_SIZE = 236;
@@ -29,6 +30,8 @@ const FocusTimerRunView = ({
   onResume,
   onStop,
 }) => {
+  const { t } = useLanguage();
+
   if (!visible) {
     return null;
   }
@@ -43,7 +46,11 @@ const FocusTimerRunView = ({
   const endCapRotation = `${(endCapAngle * 180) / Math.PI + 90}deg`;
   const isStopwatch = mode === "stopwatch";
   const ringStatusLabel =
-    mode === "countdown" ? null : isStopwatch ? "已专注" : pomodoroLabel;
+    mode === "countdown"
+      ? null
+      : isStopwatch
+        ? t("planning.focus.focusedElapsed", "已专注")
+        : pomodoroLabel;
   const renderControl = ({
     icon,
     label,
@@ -150,7 +157,7 @@ const FocusTimerRunView = ({
         <SafeAreaView style={s.runRoot}>
           <View style={s.runHeader}>
             <Text style={s.runHeaderTitle} numberOfLines={1}>
-              专注
+              {t("planning.focus.title", "专注")}
             </Text>
           </View>
 
@@ -163,7 +170,7 @@ const FocusTimerRunView = ({
               <View style={s.runControls}>
                 {renderControl({
                   icon: "pause",
-                  label: "暂停",
+                  label: t("planning.focus.pause", "暂停"),
                   onPress: onPause,
                   wide: true,
                 })}
@@ -173,7 +180,7 @@ const FocusTimerRunView = ({
             {!isRunning && elapsed === 0 && (
               renderControl({
                 icon: "play",
-                label: "开始",
+                label: t("planning.focus.start", "开始"),
                 onPress: onResume,
                 wide: true,
               })
@@ -183,12 +190,14 @@ const FocusTimerRunView = ({
               <View style={s.runControls}>
                 {renderControl({
                   icon: "play",
-                  label: "继续",
+                  label: t("planning.focus.continue", "继续"),
                   onPress: onResume,
                 })}
                 {renderControl({
                   icon: isStopwatch ? "checkmark" : "stop",
-                  label: isStopwatch ? "完成" : "结束",
+                  label: isStopwatch
+                    ? t("planning.focus.finish", "完成")
+                    : t("planning.focus.end", "结束"),
                   onPress: onStop,
                   state: "inactive",
                 })}

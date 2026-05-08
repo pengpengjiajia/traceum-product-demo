@@ -1,11 +1,12 @@
 import { generateId } from "@shared/utils/idGen";
 
 import { db } from "../core";
+import { safeParseImages } from "./thoughtsShared";
 
 export const getActionLinkedThoughts = async (dateStr) => {
   try {
     const rows = await db.getAllAsync(
-      `SELECT t.id, t.title, t.content, t.date, t.color, t.created_at,
+      `SELECT t.id, t.title, t.content, t.date, t.images, t.color, t.created_at,
               l.source_id as action_id
        FROM links l
        JOIN thoughts t ON l.target_id = t.id
@@ -25,6 +26,7 @@ export const getActionLinkedThoughts = async (dateStr) => {
         title: row.title,
         content: row.content,
         date: row.date,
+        images: safeParseImages(row.images),
         color: row.color,
         created_at: row.created_at,
       });

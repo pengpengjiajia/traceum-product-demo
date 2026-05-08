@@ -13,6 +13,7 @@ const ACTION_RAIL_W = 0.75;
 const ACTION_DOT_SIZE = 7.2;
 const ACTION_DOT_CURRENT_SIZE = 8.2;
 const ACTION_DOT_CENTER_Y = 8.5;
+const ACTION_IMAGE_THUMB_SIZE = 88;
 export const ACTION_DESCRIPTION_ACTIVE_COLOR = "rgba(28,28,30,0.78)";
 export const ACTION_DONE_TEXT_COLOR = "#8E8E93";
 
@@ -183,7 +184,7 @@ export const actionFlowStyles = {
     justifyContent: "center",
     zIndex: 1,
   },
-  actionBodyScrubbing: {
+  actionTextScrubbing: {
     paddingRight: 74,
   },
   actionBodyPressable: {
@@ -218,6 +219,60 @@ export const actionFlowStyles = {
   actionDescriptionDone: {
     color: ACTION_DONE_TEXT_COLOR,
     opacity: 0.72,
+  },
+  actionImagePreviewRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 8,
+  },
+  actionImageThumb: {
+    width: ACTION_IMAGE_THUMB_SIZE,
+    height: ACTION_IMAGE_THUMB_SIZE,
+    borderRadius: 20,
+    overflow: "hidden",
+    backgroundColor: "#F4F5F9",
+  },
+  actionImageThumbDone: {
+    opacity: 0.62,
+  },
+  actionImageThumbImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 20,
+  },
+  actionImageMoreBadge: {
+    width: ACTION_IMAGE_THUMB_SIZE,
+    height: ACTION_IMAGE_THUMB_SIZE,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(60,60,67,0.07)",
+  },
+  actionImageMoreText: {
+    fontSize: 15,
+    lineHeight: 18,
+    fontWeight: "600",
+    color: "#8E8E93",
+    fontVariant: ["tabular-nums"],
+    letterSpacing: 0,
+  },
+  actionImageModalContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.95)",
+  },
+  actionImageModalCloseArea: {
+    flex: 1,
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionImageModalImage: {
+    width: "100%",
+    height: "82%",
   },
   actionMetaRow: {
     flexDirection: "row",
@@ -351,6 +406,10 @@ export const actionFlowStyles = {
     top: "50%",
     marginTop: -16,
     zIndex: 4,
+  },
+  durationScrubCardPillWithMedia: {
+    top: 14,
+    marginTop: 0,
   },
   durationMinutesOnlyPill: {
     minWidth: 58,

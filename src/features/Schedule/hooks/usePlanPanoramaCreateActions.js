@@ -1,5 +1,7 @@
 import { useCallback } from "react";
 import { addProject, getPlanById, insertPlan } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import { prompt, showActionSheetWithOptions } from "@shared/services/platformDialogs";
 
 const DIALOG_CHAIN_DELAY_MS = 260;
@@ -34,10 +36,12 @@ export default function usePlanPanoramaCreateActions({
   navigation,
   todayStr,
 }) {
+  const { t } = useLanguage();
+
   const promptAddGoal = useCallback(() => {
     prompt(
-      "新增长期目标",
-      "输入目标名称：",
+      t("planning.create.addGoalTitle", "新增长期目标"),
+      t("planning.create.addGoalMessage", "输入目标名称："),
       async (name) => {
         const title = name?.trim();
         if (!title) {
@@ -68,13 +72,13 @@ export default function usePlanPanoramaCreateActions({
       "plain-text",
       "",
     );
-  }, [loadPlans, navigation, todayStr]);
+  }, [loadPlans, navigation, t, todayStr]);
 
   const promptAddProject = useCallback(
     () => {
       prompt(
-        "新增项目",
-        "输入项目名称：",
+        t("planning.create.addProjectTitle", "新增项目"),
+        t("planning.create.addProjectMessage", "输入项目名称："),
         async (name) => {
           const title = name?.trim();
           if (!title) {
@@ -95,7 +99,7 @@ export default function usePlanPanoramaCreateActions({
         "",
       );
     },
-    [loadPlans, navigation, todayStr],
+    [loadPlans, navigation, t, todayStr],
   );
 
   const openActionCreator = useCallback(
@@ -138,8 +142,13 @@ export default function usePlanPanoramaCreateActions({
   const openCreateMenu = useCallback(() => {
     showActionSheetWithOptions(
       {
-        title: "新增规划",
-        options: ["长期目标", "项目", "行动", "取消"],
+        title: t("planning.create.addPlanningTitle", "新增规划"),
+        options: [
+          getPlanTypeLabel("goal", t),
+          getPlanTypeLabel("project", t),
+          getPlanTypeLabel("habit", t),
+          t("common.cancel", "取消"),
+        ],
         cancelButtonIndex: 3,
       },
       (selectedIndex) => {
@@ -152,7 +161,7 @@ export default function usePlanPanoramaCreateActions({
         }
       },
     );
-  }, [openActionCreator, promptAddGoal, promptAddProject]);
+  }, [openActionCreator, promptAddGoal, promptAddProject, t]);
 
   return {
     openCreateMenu,

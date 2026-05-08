@@ -62,7 +62,8 @@ const appNavigatorSource = readSource("src/navigation/AppNavigator.js");
   "| Tab | Warehouse |",
   "| Tab | Schedule |",
   "| Tab | Thoughts |",
-  "| `Profile` | 导出/恢复、回收站、回望、未分类实体回收周期、深色模式、Apple 同步 |",
+  "| `Profile` | 导出/恢复、回收站、回望馆入口、未分类实体保留期限、Apple 同步 |",
+  "深色模式",
 ].forEach((snippet) =>
   requireInSource(
     activeFeatureMapSource,

@@ -1,15 +1,19 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import MetaBadge from "@shared/components/ui/MetaBadge";
+import { useLanguage } from "@shared/i18n";
+import { getSoulDisplayLabel } from "@shared/i18n/domainLabels";
 import { FONT, getSoulAttribute } from "@shared/theme";
 
 const ScheduleDetailContextBadge = ({ colorType = "pure", typeLabel, onPress }) => {
+  const { t } = useLanguage();
   const soul = getSoulAttribute(colorType);
+  const soulLabel = getSoulDisplayLabel(colorType, soul.label, t);
 
   return (
     <MetaBadge
       onPress={onPress}
-      text={`${soul.label} · ${typeLabel}`}
+      text={`${soulLabel} · ${typeLabel}`}
       trailingIcon="chevron-down"
       color={soul.color}
       backgroundColor={soul.color + "15"}

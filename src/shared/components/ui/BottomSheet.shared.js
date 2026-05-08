@@ -2,7 +2,7 @@
  * BottomSheet — 跨平台通用底部弹出壳层
  *
  * 纯壳层组件，零业务逻辑：
- *   Modal(transparent) + Animated.spring + PanResponder 拖拽关闭
+ *   Modal(transparent) + Animated.spring + 顶部 grabber PanResponder 拖拽关闭
  *   内容通过 children 注入
  *   surfaceColor 可按业务需要覆盖卡片面色，默认仍走自适应主题
  *
@@ -192,10 +192,13 @@ export default function BottomSheetBase({
               transform: [{ translateY: slideAnim }],
             },
           ]}
-          {...panResponder.panHandlers}
         >
           {showGrabber ? (
-            <View style={styles.grabberWrap}>
+            <View
+              style={styles.grabberWrap}
+              collapsable={false}
+              {...panResponder.panHandlers}
+            >
               <View
                 style={[
                   styles.grabber,
@@ -240,8 +243,10 @@ const styles = StyleSheet.create({
   },
   grabberWrap: {
     alignItems: "center",
+    justifyContent: "center",
+    minHeight: 32,
     paddingTop: 10,
-    paddingBottom: 4,
+    paddingBottom: 8,
   },
   grabber: {
     width: 36,

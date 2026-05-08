@@ -19,6 +19,7 @@
  * @param {string} [ctx.currentActionTitle] - 当前行动的标题（仅今日、有当前行动时）
  * @param {number} [ctx.avgMood]      - 今日已打卡行动的平均 mood（1-4，无数据时为 null）
  * @param {number} [ctx.thoughtCount] - 今日关联想法数
+ * @param {(key: string, fallback: string, params?: object) => string} [ctx.t]
  * @returns {string} 提示语
  */
 export function getDiaryHint(ctx) {
@@ -28,44 +29,53 @@ export function getDiaryHint(ctx) {
         focusMinutes = 0,
         currentActionTitle = null,
         avgMood = null,
+        t = (_key, fallback, params) => {
+            let text = fallback;
+            Object.entries(params || {}).forEach(([name, value]) => {
+                text = text.replace(new RegExp(`{{${name}}}`, 'g'), String(value));
+            });
+            return text;
+        },
     } = ctx;
 
     // ── 1. 深度沉浸后 + 有当前行动名 → 具名邀请 ──
     if (focusMinutes >= 180 && currentActionTitle) {
-        return `在${currentActionTitle}之后，浮现了什么`;
+        return t('schedule.diaryHints.afterAction', '在{{title}}之后，浮现了什么', {
+            title: currentActionTitle,
+        });
     }
 
     // ── 2. 深度沉浸后（无当前行动名）── 
     if (focusMinutes >= 180) {
-        return '沉浸之后，浮现了什么';
+        return t('schedule.diaryHints.afterFocus', '沉浸之后，浮现了什么');
     }
 
     // ── 3. 情绪偏低 → 温柔，不加问号（§3.4 ❸ 明确要求）──
     if (avgMood !== null && avgMood > 0 && avgMood <= 1.5) {
-        return '今天经历了什么';
+        return t('schedule.diaryHints.lowMood', '今天经历了什么');
     }
 
     // ── 4. 沉默天（无打卡 & 无专注）──
     if (checkedCount === 0 && focusMinutes === 0) {
-        if (hour >= 18) return '安静的一天';
-        return '今天从什么开始';
+        if (hour >= 18) return t('schedule.diaryHints.quietDay', '安静的一天');
+        return t('schedule.diaryHints.dayStart', '今天从什么开始');
     }
 
     // ── 5. 高活跃 ──
     if (checkedCount >= 3) {
-        return '做了这么多，有什么浮上来';
+        return t('schedule.diaryHints.activeDay', '做了这么多，有什么浮上来');
     }
 
     // ── 6. 深夜 ──
     if (hour >= 23 || hour < 5) {
-        return '夜深了';
+        return t('schedule.diaryHints.lateNight', '夜深了');
     }
 
     // ── 7. 晚间 ──
     if (hour >= 20) {
-        return '今天，有什么想留下的';
+        return t('schedule.diaryHints.evening', '今天，有什么想留下的');
     }
 
     // ── 8. 默认 ──
-    return '记录此刻';
+    return t('schedule.diaryHints.default', '记录此刻');
 }

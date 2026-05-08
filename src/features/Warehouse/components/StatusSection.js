@@ -16,7 +16,12 @@ import styles, {
 } from "../screens/AddItemScreen.styles";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import { COLOR, GLASS, PILL, SHADOW } from "@shared/theme";
+import {
+  getWarehouseStatusHint,
+  getWarehouseStatusLabel,
+} from "../utils/displayLabels";
 
 const BTN_R = 20;
 // 白底可见方案（GlassCard 内部白底环境）：
@@ -192,7 +197,12 @@ export default function StatusSection({
   setStatus,
 }) {
   const ac = useAdaptiveColors("warehouse");
+  const { t } = useLanguage();
   const isFarewellLocked = status === "告别";
+  const statusOptions = STATUS_OPTIONS_STANDARD.map((option) => ({
+    ...option,
+    label: getWarehouseStatusLabel(option.key, t),
+  }));
 
   return (
     <View
@@ -209,7 +219,9 @@ export default function StatusSection({
           marginBottom: ENTITY_DETAIL_SPACING.sectionHeaderGap,
         }}
       >
-        <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>实体状态</Text>
+        <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
+          {t("warehouse.detail.entityStatus", "实体状态")}
+        </Text>
         {isBasicInfoEditing && !isFarewellLocked && (
           <InlineIconButton
             onPress={() => setStatus(null)}
@@ -223,7 +235,7 @@ export default function StatusSection({
       </View>
 
       <View style={btnRow}>
-        {STATUS_OPTIONS_STANDARD.map((option) => (
+        {statusOptions.map((option) => (
           <GlassStatusButton
             key={option.key}
             option={option}
@@ -237,9 +249,7 @@ export default function StatusSection({
 
       {["正在使用", "冷落期", "告别"].includes(status) && (
         <Text style={styles.statusHintText}>
-          {status === "正在使用" && "实体崭新光亮，发挥价值中"}
-          {status === "冷落期" && "稍显陈旧，暂时被遗忘"}
-          {status === "告别" && "变成一张泛黄的旧照片，封存回忆"}
+          {getWarehouseStatusHint(status, t)}
         </Text>
       )}
     </View>

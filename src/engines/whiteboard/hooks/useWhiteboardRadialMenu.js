@@ -10,6 +10,7 @@ import { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { Alert, Animated, Dimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
@@ -40,26 +41,58 @@ const DEFAULT_GROUP_WIDTH = 320;
 const DEFAULT_GROUP_HEIGHT = 220;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-const THOUGHT_RADIAL_ITEMS = [
-  { key: "card", icon: "add-circle-outline", label: "卡片", angle: 0 },
-  { key: "note", icon: "document-text-outline", label: "便签", angle: 60 },
-  { key: "photo", icon: "image-outline", label: "照片", angle: 120 },
-  { key: "camera", icon: "camera-outline", label: "拍照", angle: 180 },
-  { key: "import", icon: "search-outline", label: "导入", angle: 240 },
-  { key: "group", icon: "albums-outline", label: "分组", angle: 300 },
+const WHITEBOARD_RADIAL_ITEMS = [
+  {
+    key: "card",
+    icon: "add-circle-outline",
+    labelKey: "whiteboard.radial.card",
+    fallback: "卡片",
+    angle: 0,
+  },
+  {
+    key: "note",
+    icon: "document-text-outline",
+    labelKey: "whiteboard.radial.note",
+    fallback: "便签",
+    angle: 60,
+  },
+  {
+    key: "photo",
+    icon: "image-outline",
+    labelKey: "whiteboard.radial.photo",
+    fallback: "照片",
+    angle: 120,
+  },
+  {
+    key: "camera",
+    icon: "camera-outline",
+    labelKey: "whiteboard.radial.camera",
+    fallback: "拍照",
+    angle: 180,
+  },
+  {
+    key: "import",
+    icon: "search-outline",
+    labelKey: "whiteboard.radial.import",
+    fallback: "导入",
+    angle: 240,
+  },
+  {
+    key: "group",
+    icon: "albums-outline",
+    labelKey: "whiteboard.radial.group",
+    fallback: "分组",
+    angle: 300,
+  },
 ];
 
-const WAREHOUSE_RADIAL_ITEMS = [
-  { key: "import_entity", icon: "cube-outline", label: "导入实体", angle: 30 },
-  { key: "note", icon: "document-text-outline", label: "便签", angle: 150 },
-];
+const localizeRadialItems = (items, t) =>
+  items.map((item) => ({
+    ...item,
+    label: t(item.labelKey, item.fallback),
+  }));
 
-const getRadialItems = (boardType) => {
-  if (boardType === "warehouse") {
-    return WAREHOUSE_RADIAL_ITEMS;
-  }
-  return THOUGHT_RADIAL_ITEMS;
-};
+const getRadialItems = (t) => localizeRadialItems(WHITEBOARD_RADIAL_ITEMS, t);
 
 const triggerRadialSelectionHaptic = () => {
   Haptics.selectionAsync().catch(() => {});
@@ -130,6 +163,7 @@ export default function useWhiteboardRadialMenu({
   setScrollEnabled,
   setImportVisible,
 }) {
+  const { t } = useLanguage();
   const boardIdRef = useRef(boardId);
   const boardTypeRef = useRef(boardType);
   const notesCountRef = useRef(notesCount);
@@ -183,7 +217,7 @@ export default function useWhiteboardRadialMenu({
     editModeRef.current = editMode;
   }, [editMode]);
 
-  const radialItems = useMemo(() => getRadialItems(boardType), [boardType]);
+  const radialItems = useMemo(() => getRadialItems(t), [t]);
 
   useEffect(() => {
     radialItemsRef.current = radialItems;
@@ -229,18 +263,13 @@ export default function useWhiteboardRadialMenu({
 
       const handlers = {
         card: () => {
-          if (boardTypeRef.current === "warehouse") {
-            setImportVisibleRef.current?.(true);
-            return;
-          }
-
           prompt(
-            "新建卡片",
-            "输入标题",
+            t("whiteboard.prompts.newCard", "新建卡片"),
+            t("whiteboard.prompts.inputTitle", "输入标题"),
             [
-              { text: "取消", style: "cancel" },
+              { text: t("common.cancel", "取消"), style: "cancel" },
               {
-                text: "添加",
+                text: t("common.add", "添加"),
                 onPress: async (text) => {
                   if (!text?.trim()) {
                     return;
@@ -265,12 +294,12 @@ export default function useWhiteboardRadialMenu({
         },
         note: () => {
           prompt(
-            "新建便签",
-            "输入内容",
+            t("whiteboard.prompts.newNote", "新建便签"),
+            t("whiteboard.prompts.inputContent", "输入内容"),
             [
-              { text: "取消", style: "cancel" },
+              { text: t("common.cancel", "取消"), style: "cancel" },
               {
-                text: "添加",
+                text: t("common.add", "添加"),
                 onPress: async (text) => {
                   if (!text?.trim()) {
                     return;
@@ -293,24 +322,23 @@ export default function useWhiteboardRadialMenu({
         import: () => {
           setImportVisibleRef.current?.(true);
         },
-        import_entity: () => {
-          setImportVisibleRef.current?.(true);
-        },
         group: async () => {
           if (!boardIdValue) {
             return;
           }
           if (boardTypeRef.current === "panorama") {
-            Alert.alert("规划空间不使用分组框", "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。");
-            return;
-          }
-          if (boardTypeRef.current === "warehouse") {
-            Alert.alert("仓库分组来自分类", "请在仓库分类里调整分组，白板只负责展示分类投影。");
+            Alert.alert(
+              t("whiteboard.alerts.planningNoGroupsTitle", "规划空间不使用分组框"),
+              t(
+                "whiteboard.alerts.planningNoGroupsMessage",
+                "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。",
+              ),
+            );
             return;
           }
           await createBoardGroup(
             boardIdValue,
-            "分组",
+            t("whiteboard.prompts.groupTitle", "分组"),
             x - DEFAULT_GROUP_WIDTH / 2,
             y - DEFAULT_GROUP_HEIGHT / 2,
             DEFAULT_GROUP_WIDTH,
@@ -319,10 +347,6 @@ export default function useWhiteboardRadialMenu({
           loadGroupsRef.current?.();
         },
         photo: async () => {
-          if (boardTypeRef.current === "warehouse") {
-            Alert.alert("仓库白板请使用实体", "图片请先进入实体资料，或通过导入实体添加到当前白板。");
-            return;
-          }
           try {
             const result = await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -341,14 +365,13 @@ export default function useWhiteboardRadialMenu({
           }
         },
         camera: async () => {
-          if (boardTypeRef.current === "warehouse") {
-            Alert.alert("仓库白板请使用实体", "照片请先进入实体资料，或通过导入实体添加到当前白板。");
-            return;
-          }
           try {
             const perm = await ImagePicker.requestCameraPermissionsAsync();
             if (!perm.granted) {
-              Alert.alert("需要相机权限", "请在设置中允许访问相机");
+              Alert.alert(
+                t("whiteboard.alerts.cameraPermissionTitle", "需要相机权限"),
+                t("whiteboard.alerts.cameraPermissionMessage", "请在设置中允许访问相机"),
+              );
               return;
             }
             const result = await ImagePicker.launchCameraAsync({ quality: 0.8 });
@@ -367,7 +390,7 @@ export default function useWhiteboardRadialMenu({
 
       handlers[key]?.();
     },
-    [insertImageCard],
+    [insertImageCard, t],
   );
 
   const openRadialMenuAt = useCallback(

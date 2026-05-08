@@ -7,6 +7,7 @@ import {
   syncMentionLinks,
   updateStage,
 } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
 import { getTodayDate } from "@shared/utils/date";
 
 import type { PlanKind, PlanRecord, StageRecord } from "@shared/database/contracts";
@@ -95,6 +96,8 @@ export const usePlanNavigation = ({
   setEditingDiaryId,
   setModalBacklinks,
 }: UsePlanNavigationParams): UsePlanNavigationResult => {
+  const { t } = useLanguage();
+
   const handleOpenPlanDetail = useCallback(
     (plan: PlanLike | StageLike | null, type?: string | null) => {
       const targetType = type || (plan ? plan.type : null);
@@ -199,11 +202,14 @@ export const usePlanNavigation = ({
           return stage.id;
         },
         onDelete: async () => {
-          Alert.alert("提示", "请在长期目标详情页删除阶段");
+          Alert.alert(
+            t("common.notice", "提示"),
+            t("planning.detail.deleteStageInGoalDetail", "请在长期目标详情页删除阶段"),
+          );
         },
       });
     },
-    [navigation, loadPlans],
+    [navigation, loadPlans, t],
   );
 
   const handleMentionClick = useCallback(
@@ -245,23 +251,29 @@ export const usePlanNavigation = ({
         return;
       }
 
-      Alert.alert("没有找到", `是否创建名为"${itemTitle}"的日记?`, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "创建",
-          onPress: () => {
-            if (isAddModalVisible) setIsAddModalVisible(false);
-            setTimeout(() => {
-              setDiaryTitle(itemTitle);
-              setInputText("");
-              setSelectedImages([]);
-              setEditingDiaryId(null);
-              setModalBacklinks?.([]);
-              setIsAddModalVisible(true);
-            }, 300);
+      Alert.alert(
+        t("thoughts.mentions.notFoundTitle", "没有找到"),
+        t("thoughts.mentions.createDiaryConfirm", '是否创建名为"{{title}}"的日记?', {
+          title: itemTitle,
+        }),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          {
+            text: t("thoughts.mentions.createDiary", "创建"),
+            onPress: () => {
+              if (isAddModalVisible) setIsAddModalVisible(false);
+              setTimeout(() => {
+                setDiaryTitle(itemTitle);
+                setInputText("");
+                setSelectedImages([]);
+                setEditingDiaryId(null);
+                setModalBacklinks?.([]);
+                setIsAddModalVisible(true);
+              }, 300);
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
     [
       navigation,
@@ -275,6 +287,7 @@ export const usePlanNavigation = ({
       setSelectedImages,
       setEditingDiaryId,
       setModalBacklinks,
+      t,
     ],
   );
 

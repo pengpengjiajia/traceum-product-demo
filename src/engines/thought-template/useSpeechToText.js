@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Animated } from "react-native";
 import * as Haptics from "expo-haptics";
+import { LANGUAGE_MODES, useLanguage } from "@shared/i18n";
 
 let ExpoSpeechRecognitionModule = null;
 let useSpeechRecognitionEvent = () => {};
@@ -19,6 +20,7 @@ export default function useSpeechToText({
   onChangeText,
   onSelectionUpdate,
 }) {
+  const { language, t } = useLanguage();
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [interimText, setInterimText] = useState("");
@@ -77,8 +79,11 @@ export default function useSpeechToText({
   const handleStartListening = useCallback(async () => {
     if (!ExpoSpeechRecognitionModule) {
       Alert.alert(
-        "需要重新构建",
-        "语音转文字功能需要运行 npx expo run:ios 重新构建原生应用后才能使用。",
+        t("thoughts.editor.speechRequiresRebuildTitle", "需要重新构建"),
+        t(
+          "thoughts.editor.speechRequiresRebuildMessage",
+          "语音转文字功能需要运行 npx expo run:ios 重新构建原生应用后才能使用。",
+        ),
       );
       return;
     }
@@ -97,13 +102,13 @@ export default function useSpeechToText({
     setInterimText("");
 
     ExpoSpeechRecognitionModule.start({
-      lang: "zh-CN",
+      lang: language === LANGUAGE_MODES.EN ? "en-US" : "zh-CN",
       interimResults: true,
       continuous: true,
       addsPunctuation: true,
       iosTaskHint: "dictation",
     });
-  }, [selectionRef, valueRef]);
+  }, [language, selectionRef, t, valueRef]);
 
   const clearSpeechState = useCallback(() => {
     setTranscript("");

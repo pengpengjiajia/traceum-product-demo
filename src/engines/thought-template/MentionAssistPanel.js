@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { TYPE_CONFIG } from "./AutocompleteInput";
 
 function MentionAssistPanel({
@@ -15,6 +16,7 @@ function MentionAssistPanel({
   variant = "default",
   style,
 }) {
+  const { t } = useLanguage();
   const isJumpMode = toolbarContent?.type === "jump";
   const showMentionSuggestions =
     Boolean(mentionState?.showSuggestions) && !isJumpMode;
@@ -37,12 +39,15 @@ function MentionAssistPanel({
                 label: type,
                 color: "#666",
               };
+              const groupLabel = config.labelKey
+                ? t(config.labelKey, config.label || type)
+                : config.label;
               return (
                 <View key={type}>
                   <View style={s.groupHeader}>
                     <Ionicons name={config.icon} size={14} color={config.color} />
                     <Text style={[s.groupTitle, { color: config.color }]}>
-                      {config.label}
+                      {groupLabel}
                     </Text>
                   </View>
                   {items.map((item) => (
@@ -73,7 +78,9 @@ function MentionAssistPanel({
               >
                 <Ionicons name="add-circle" size={18} color="#3C3C43" />
                 <Text style={s.mentionActionText} numberOfLines={1}>
-                  新建想法: "{toolbarContent.query}"
+                  {t("thoughts.editor.createThought", "新建想法: \"{{query}}\"", {
+                    query: toolbarContent.query,
+                  })}
                 </Text>
               </Bounceable>
               <View style={s.toolbarDivider} />
@@ -83,7 +90,9 @@ function MentionAssistPanel({
               >
                 <Ionicons name="add-circle" size={18} color="#3C3C43" />
                 <Text style={s.mentionActionText} numberOfLines={1}>
-                  新建实体: "{toolbarContent.query}"
+                  {t("thoughts.editor.createEntity", "新建实体: \"{{query}}\"", {
+                    query: toolbarContent.query,
+                  })}
                 </Text>
               </Bounceable>
             </View>
@@ -95,7 +104,9 @@ function MentionAssistPanel({
               >
                 <Ionicons name="arrow-forward-circle" size={18} color="#3C3C43" />
                 <Text style={s.mentionActionText} numberOfLines={1}>
-                  跳转到: "{toolbarContent.query}"
+                  {t("thoughts.editor.jumpTo", "跳转到: \"{{query}}\"", {
+                    query: toolbarContent.query,
+                  })}
                 </Text>
               </Bounceable>
             </View>

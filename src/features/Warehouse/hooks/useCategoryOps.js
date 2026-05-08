@@ -14,12 +14,14 @@ import {
     reorderCategories,
     migrateItemsBetweenCategories,
 } from "@shared/database";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 /**
  * useCategoryOps
  * 封装主页的分类和实体 CRUD 操作。
  */
 export function useCategoryOps({ categories, loadData, navigation }) {
+    const { t } = useLanguage();
     // Modal & Menu states
     const [isStackModalVisible, setStackModalVisible] = useState(false);
     const [currentCategoryForStack, setCurrentCategoryForStack] = useState(null);
@@ -119,9 +121,12 @@ export function useCategoryOps({ categories, loadData, navigation }) {
 
     const handleCreateStack = async () => {
         if (selectedItemsForStack.length < 1)
-            return Alert.alert("提示", "请至少选择一个实体");
+            return Alert.alert(
+                t("common.notice", "提示"),
+                t("warehouse.detail.selectAtLeastOneEntity", "请至少选择一个实体"),
+            );
         const newStack = {
-            id: `stack_${Date.now()}`, title: "新卡片堆", isStack: true, biography: [],
+            id: `stack_${Date.now()}`, title: t("warehouse.detail.newCardStack", "新卡片堆"), isStack: true, biography: [],
         };
         await createStack(currentCategoryForStack, newStack, selectedItemsForStack);
         await loadData();
@@ -162,9 +167,9 @@ export function useCategoryOps({ categories, loadData, navigation }) {
             setTimeout(() => openStackModal(categoryId), 50);
         } else if (action === "delete") {
             setTimeout(() => {
-                Alert.alert("确认删除?", "删除该栏及其子栏后，下面的实体会进入回收站。", [
-                    { text: "取消", style: "cancel" },
-                    { text: "确认删除", style: "destructive", onPress: () => handleDeleteCategory(categoryId) },
+                Alert.alert(t("warehouse.detail.confirmDeleteTitle", "确认删除"), t("warehouse.detail.deleteColumnConfirmMessage", "删除该栏及其子栏后，下面的实体会进入回收站。"), [
+                    { text: t("common.cancel", "取消"), style: "cancel" },
+                    { text: t("warehouse.detail.confirmDelete", "确定删除"), style: "destructive", onPress: () => handleDeleteCategory(categoryId) },
                 ]);
             }, 200);
         } else if (action === "addSubColumn") {

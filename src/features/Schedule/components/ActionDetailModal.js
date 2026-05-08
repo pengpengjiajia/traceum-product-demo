@@ -77,24 +77,53 @@ const ActionDetailModal = ({
   const styles = useMemo(() => getStyles(ac), [ac]);
 
   const handleOpenThoughtTemplate = useCallback(() => {
-    if (isCreateMode || !habit) {
+    if (!isCreateMode && !habit) {
       return;
     }
 
-    const sourceHabit = detail.localHabit || habit;
+    const sourceHabit = detail.localHabit || habit || {};
     const bioItem = {
-      id: habit.id,
-      title: sourceHabit.title || habit.title || "",
-      content: detail.content || sourceHabit.content || "",
-      date: sourceHabit.start_date || habit.start_date || getTodayDate(),
-      images: parseImages(sourceHabit.images || habit.images),
-      type: sourceHabit.type || habit.type || "habit",
+      id: isCreateMode ? null : habit.id,
+      title: isCreateMode
+        ? detail.titleInput || ""
+        : sourceHabit.title || habit.title || "",
+      content: isCreateMode
+        ? detail.createNote || ""
+        : detail.content || sourceHabit.content || "",
+      date: isCreateMode
+        ? detail.createStartDate || getTodayDate()
+        : sourceHabit.start_date || habit.start_date || getTodayDate(),
+      images: isCreateMode
+        ? detail.images || []
+        : parseImages(sourceHabit.images || habit.images),
+      type: sourceHabit.type || habit?.type || "habit",
+      source: isCreateMode ? "auto" : undefined,
     };
 
     const openEditor = () => {
       navigation.navigate("BioDetail", {
         bioItem,
         onSave: async (updatedItem) => {
+          if (isCreateMode) {
+            const nextTitle = updatedItem.title || "";
+            const nextContent = updatedItem.content || "";
+            const nextImages = Array.isArray(updatedItem.images) ? updatedItem.images : [];
+            if (nextTitle.trim()) {
+              detail.setTitleInput(nextTitle);
+            }
+            detail.setCreateNote(nextContent);
+            detail.setContent(nextContent);
+            detail.setImages(nextImages);
+            detail.setLocalHabit((previous) => ({
+              ...(previous || sourceHabit),
+              title: nextTitle.trim() || previous?.title || sourceHabit.title || "",
+              content: nextContent,
+              start_date: updatedItem.date || detail.createStartDate || null,
+              images: nextImages.length > 0 ? JSON.stringify(nextImages) : null,
+            }));
+            return null;
+          }
+
           await updatePlanDetails(
             habit.id,
             updatedItem.title,
@@ -110,6 +139,7 @@ const ActionDetailModal = ({
           );
           detail.setTitleInput(updatedItem.title);
           detail.setContent(updatedItem.content || "");
+          detail.setImages(Array.isArray(updatedItem.images) ? updatedItem.images : []);
           detail.setLocalHabit((previous) => ({
             ...(previous || sourceHabit || habit),
             title: updatedItem.title,

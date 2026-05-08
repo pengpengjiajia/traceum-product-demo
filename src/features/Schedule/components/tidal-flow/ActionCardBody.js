@@ -1,7 +1,9 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { View, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import Bounceable from '@shared/components/ui/Bounceable';
+import ZoomableImagePreviewModal from '@shared/components/ui/ZoomableImagePreviewModal';
 import {
     ACTION_DESCRIPTION_ACTIVE_COLOR,
     ACTION_DONE_TEXT_COLOR,
@@ -11,6 +13,7 @@ import styles from '../DaseinView.styles';
 const TOUCH_DRAG_CANCEL_PX = 6;
 const TOUCH_DRAG_CANCEL_RATIO = 1.15;
 const TOUCH_DRAG_SUPPRESS_MS = 900;
+const ACTION_CARD_VISIBLE_IMAGES = 3;
 
 export default function ActionCardBody({
     action,
@@ -22,6 +25,7 @@ export default function ActionCardBody({
     onPress,
     shouldSuppressPress,
 }) {
+    const [previewImageUri, setPreviewImageUri] = useState(null);
     const touchIntentRef = useRef({
         startX: 0,
         startY: 0,
@@ -76,18 +80,27 @@ export default function ActionCardBody({
         onPress?.(action, 'habit');
     }, [action, commitFeedbackVisible, isHorizontalDragRelease, isScrubbing, onPress, shouldSuppressPress]);
 
+    const handlePreviewImage = useCallback((uri, event) => {
+        event?.stopPropagation?.();
+        if (isScrubbing || commitFeedbackVisible || shouldSuppressPress?.()) return;
+        setPreviewImageUri(uri);
+    }, [commitFeedbackVisible, isScrubbing, shouldSuppressPress]);
+
+    const handleClosePreviewImage = useCallback(() => {
+        setPreviewImageUri(null);
+    }, []);
+
     const titleTextColor = checked ? ACTION_DONE_TEXT_COLOR : ac.text1;
     const descriptionTextColor = checked
         ? ACTION_DONE_TEXT_COLOR
         : ACTION_DESCRIPTION_ACTIVE_COLOR;
+    const imageUris = Array.isArray(display.imageUris) ? display.imageUris : [];
+    const visibleImageUris = imageUris.slice(0, ACTION_CARD_VISIBLE_IMAGES);
+    const hiddenImageCount = Math.max(0, imageUris.length - visibleImageUris.length);
+    const scrubActive = isScrubbing || commitFeedbackVisible;
 
     return (
-        <View
-            style={[
-                styles.actionBody,
-                (isScrubbing || commitFeedbackVisible) && styles.actionBodyScrubbing,
-            ]}
-        >
+        <View style={styles.actionBody}>
             <Bounceable
                 onPress={handlePress}
                 scaleTo={0.97}
@@ -103,6 +116,7 @@ export default function ActionCardBody({
                             styles.actionTitle,
                             { color: titleTextColor },
                             checked && styles.actionTitleDone,
+                            scrubActive && styles.actionTextScrubbing,
                         ]}
                         numberOfLines={1}
                     >
@@ -114,11 +128,41 @@ export default function ActionCardBody({
                                 styles.actionDescription,
                                 { color: descriptionTextColor },
                                 checked && styles.actionDescriptionDone,
+                                scrubActive && styles.actionTextScrubbing,
                             ]}
                             numberOfLines={3}
                         >
                             {display.description}
                         </Text>
+                    ) : null}
+                    {visibleImageUris.length > 0 ? (
+                        <View style={styles.actionImagePreviewRow}>
+                            {visibleImageUris.map((uri, index) => (
+                                <Bounceable
+                                    key={`${uri}_${index}`}
+                                    scaleTo={0.96}
+                                    style={[
+                                        styles.actionImageThumb,
+                                        checked && styles.actionImageThumbDone,
+                                    ]}
+                                    onPress={(event) => handlePreviewImage(uri, event)}
+                                    onPressIn={(event) => event?.stopPropagation?.()}
+                                >
+                                    <Image
+                                        source={{ uri }}
+                                        style={styles.actionImageThumbImage}
+                                        contentFit="cover"
+                                    />
+                                </Bounceable>
+                            ))}
+                            {hiddenImageCount > 0 ? (
+                                <View style={styles.actionImageMoreBadge}>
+                                    <Text style={styles.actionImageMoreText}>
+                                        +{hiddenImageCount}
+                                    </Text>
+                                </View>
+                            ) : null}
+                        </View>
                     ) : null}
                     {display.metaItems.length > 0 ? (
                         <View style={styles.actionMetaRow}>
@@ -142,6 +186,11 @@ export default function ActionCardBody({
                     ) : null}
                 </View>
             </Bounceable>
+            <ZoomableImagePreviewModal
+                visible={!!previewImageUri}
+                uri={previewImageUri}
+                onClose={handleClosePreviewImage}
+            />
         </View>
     );
 }

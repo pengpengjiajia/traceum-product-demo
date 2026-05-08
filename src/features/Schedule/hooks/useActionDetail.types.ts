@@ -50,6 +50,10 @@ export type CreateCallback = (
   linkedItems: LinkedItem[],
   startTime: string | null,
   endTime: string | null,
+  createOptions?: {
+    images?: string[] | string | null;
+    sourceThoughtId?: string | null;
+  } | null,
 ) => void | Promise<void>;
 
 export type CheckInCallback = (

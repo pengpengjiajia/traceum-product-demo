@@ -1,6 +1,6 @@
 ---
 name: sys-platform-layering
-description: 减熵 App 跨平台分层与改动门禁 — 涉及 Android/iOS 差异、Platform.OS、.ios/.android 分文件、平台兼容、平台构建或双端一致性修改时必须参照
+description: Traceum 跨平台分层与改动门禁 — 涉及 Android/iOS 差异、Platform.OS、.ios/.android 分文件、平台兼容、平台构建或双端一致性修改时必须参照
 depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 ---
 

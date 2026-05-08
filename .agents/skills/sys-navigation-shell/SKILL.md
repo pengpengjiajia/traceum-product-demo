@@ -1,6 +1,6 @@
 ---
 name: sys-navigation-shell
-description: 减熵 App 导航壳层规范 — 涉及 AppNavigator、MainTabs、底部 TabBar、FloatingCapsuleTabBar、TabBarVisibilityContext、主导航壳视觉或交互时必须参照
+description: Traceum 导航壳层规范 — 涉及 AppNavigator、MainTabs、底部 TabBar、FloatingCapsuleTabBar、TabBarVisibilityContext、主导航壳视觉或交互时必须参照
 depends: [sys-dev-principles, sys-ui-design, sys-platform-layering, eng-shared-components]
 ---
 

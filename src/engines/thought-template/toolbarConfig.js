@@ -1,7 +1,31 @@
 export const HEADING_LEVELS = [
-  { id: "h1", label: "H1", sublabel: "大标题", syntax: "# ", size: 17, weight: "600" },
-  { id: "h2", label: "H2", sublabel: "中标题", syntax: "## ", size: 15, weight: "600" },
-  { id: "h3", label: "H3", sublabel: "小标题", syntax: "### ", size: 13, weight: "500" },
+  {
+    id: "h1",
+    label: "H1",
+    sublabel: "大标题",
+    sublabelKey: "thoughts.editor.headingLarge",
+    syntax: "# ",
+    size: 17,
+    weight: "600",
+  },
+  {
+    id: "h2",
+    label: "H2",
+    sublabel: "中标题",
+    sublabelKey: "thoughts.editor.headingMedium",
+    syntax: "## ",
+    size: 15,
+    weight: "600",
+  },
+  {
+    id: "h3",
+    label: "H3",
+    sublabel: "小标题",
+    sublabelKey: "thoughts.editor.headingSmall",
+    syntax: "### ",
+    size: 13,
+    weight: "500",
+  },
 ];
 
 export const GROUPS = [

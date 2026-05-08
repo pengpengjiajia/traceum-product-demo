@@ -9,9 +9,19 @@ import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SelectionPill from "@shared/components/ui/SelectionPill";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { unlinkHabitFromItem, updateHabitItemUnit } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
 
-const QUICK_UNITS = ["次", "km", "页"];
+const QUICK_UNITS = [
+  { value: "次", labelKey: "planning.detail.unitTimes", fallback: "次" },
+  { value: "km", fallback: "km" },
+  { value: "页", labelKey: "planning.detail.unitPages", fallback: "页" },
+];
+
+const getUnitDisplayLabel = (unit, t) => {
+  const quickUnit = QUICK_UNITS.find((entry) => entry.value === unit);
+  return quickUnit?.labelKey ? t(quickUnit.labelKey, quickUnit.fallback) : unit;
+};
 
 export default function ActionDetailLinkedEntitiesSection({
   ac,
@@ -26,6 +36,8 @@ export default function ActionDetailLinkedEntitiesSection({
   setCreateLinkedItems,
   onUpdate,
 }) {
+  const { t } = useLanguage();
+
   return (
     <View style={styles.linkedSectionContainer}>
       <SectionHeaderRow
@@ -33,7 +45,11 @@ export default function ActionDetailLinkedEntitiesSection({
         iconSize={18}
         iconColor={ac.text3}
         iconStyle={styles.sectionHeaderIcon}
-        title={<Text style={styles.cardHeaderTitle}>关联实体</Text>}
+        title={
+          <Text style={styles.cardHeaderTitle}>
+            {t("planning.detail.linkedEntities", "关联实体")}
+          </Text>
+        }
         style={styles.linkedSectionHeader}
         right={
           <InlineIconButton
@@ -52,7 +68,7 @@ export default function ActionDetailLinkedEntitiesSection({
       <View>
         {linkedEntityList.length === 0 ? (
           <EmptyStateBlock
-            title="暂无关联实体"
+            title={t("planning.detail.noLinkedEntities", "暂无关联实体")}
             style={{ paddingVertical: 12, paddingHorizontal: 0 }}
             titleStyle={[
               styles.emptyLogText,
@@ -82,7 +98,10 @@ export default function ActionDetailLinkedEntitiesSection({
 
               const unlinked = await unlinkHabitFromItem(habit.id, item.id);
               if (!unlinked) {
-                Alert.alert("取消失败", "关联暂时无法取消，请稍后再试。");
+                Alert.alert(
+                  t("planning.detail.unlinkFailedTitle", "取消失败"),
+                  t("planning.detail.unlinkFailedMessage", "关联暂时无法取消，请稍后再试。"),
+                );
                 return;
               }
               setShowUnitPicker(null);
@@ -90,15 +109,18 @@ export default function ActionDetailLinkedEntitiesSection({
             };
             const confirmUnlink = () => {
               Alert.alert(
-                item.title || "关联实体",
-                "删除这里只会移除当前行动与实体的关联，不会删除实体本身。",
+                item.title || t("planning.detail.linkedEntities", "关联实体"),
+                t(
+                  "planning.detail.unlinkConfirmMessage",
+                  "删除这里只会移除当前行动与实体的关联，不会删除实体本身。",
+                ),
                 [
                   {
-                    text: "确定",
+                    text: t("common.cancel", "取消"),
                     style: "cancel",
                   },
                   {
-                    text: "删除",
+                    text: t("common.delete", "删除"),
                     style: "destructive",
                     onPress: () => {
                       void unlinkItem();
@@ -113,7 +135,13 @@ export default function ActionDetailLinkedEntitiesSection({
               }
               const saved = await updateHabitItemUnit(habit.id, item.id, text.trim());
               if (!saved) {
-                Alert.alert("保存失败", "单位暂时无法保存，请重新关联实体后再试。");
+                Alert.alert(
+                  t("planning.detail.saveFailedTitle", "保存失败"),
+                  t(
+                    "planning.detail.unitSaveFailedMessage",
+                    "单位暂时无法保存，请重新关联实体后再试。",
+                  ),
+                );
                 return;
               }
               onUpdate && onUpdate();
@@ -142,7 +170,11 @@ export default function ActionDetailLinkedEntitiesSection({
                   <View style={styles.linkedItemBody}>
                     <Text style={styles.linkedItemTitle}>{item.title}</Text>
                     <Text style={styles.linkedItemSubtitle}>
-                      单位：{hasExplicitUnit ? item.link_unit : "设置单位"}
+                      {t("planning.detail.unitLabel", "单位：{{value}}", {
+                        value: hasExplicitUnit
+                          ? getUnitDisplayLabel(item.link_unit, t)
+                          : t("planning.detail.setUnit", "设置单位"),
+                      })}
                     </Text>
                   </View>
                 </Bounceable>
@@ -151,12 +183,12 @@ export default function ActionDetailLinkedEntitiesSection({
                   <View style={styles.unitPickerRow}>
                     {QUICK_UNITS.map((unit) => (
                       <SelectionPill
-                        key={unit}
-                        label={unit}
-                        selected={item.link_unit === unit}
+                        key={unit.value}
+                        label={unit.labelKey ? t(unit.labelKey, unit.fallback) : unit.value}
+                        selected={item.link_unit === unit.value}
                         isDark={ac.isDark}
                         onPress={() => {
-                          void saveUnit(unit);
+                          void saveUnit(unit.value);
                         }}
                         surfaceStyle={styles.unitPillSurface}
                       />
@@ -165,12 +197,12 @@ export default function ActionDetailLinkedEntitiesSection({
                       style={styles.unitBtnCustom}
                       onPress={() => {
                         prompt(
-                          "自定义单位",
-                          "请输入单位名称",
+                          t("planning.detail.customUnit", "自定义单位"),
+                          t("planning.detail.enterUnitName", "请输入单位名称"),
                           [
-                            { text: "取消", style: "cancel" },
+                            { text: t("common.cancel", "取消"), style: "cancel" },
                             {
-                              text: "确定",
+                              text: t("common.confirm", "确定"),
                               onPress: async (text) => {
                                 if (text && text.trim()) {
                                   await saveUnit(text.trim());
@@ -183,7 +215,9 @@ export default function ActionDetailLinkedEntitiesSection({
                         );
                       }}
                     >
-                      <Text style={styles.unitBtnCustomText}>+ 自定义</Text>
+                      <Text style={styles.unitBtnCustomText}>
+                        {t("planning.detail.customUnitButton", "+ 自定义")}
+                      </Text>
                     </Bounceable>
                   </View>
                 )}

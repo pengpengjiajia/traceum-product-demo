@@ -2,6 +2,7 @@ import React from "react";
 import { Text, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { getTodayDate } from "@shared/utils/date";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { normalizePlanPeriodDate } from "../SchedulePlanPeriodSection";
 
 const FINAL_PLAN_STATUSES = new Set(["done", "farewell", "completed"]);
@@ -14,6 +15,7 @@ const isActionOverdue = (action) => {
 };
 
 const ProjectActionRow = ({ action, styles, onPress }) => {
+  const { t } = useLanguage();
   const overdue = isActionOverdue(action);
 
   return (
@@ -28,7 +30,9 @@ const ProjectActionRow = ({ action, styles, onPress }) => {
       </Text>
       {overdue ? (
         <View style={styles.projectActionOverdueBadge}>
-          <Text style={styles.projectActionOverdueText}>逾期</Text>
+          <Text style={styles.projectActionOverdueText}>
+            {t("planning.status.overdue", "逾期")}
+          </Text>
         </View>
       ) : null}
     </Bounceable>

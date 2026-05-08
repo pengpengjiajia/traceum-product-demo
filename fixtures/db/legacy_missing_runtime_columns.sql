@@ -107,6 +107,17 @@ CREATE TABLE stages (
   created_at INTEGER
 );
 
+CREATE TABLE board_groups (
+  id TEXT PRIMARY KEY NOT NULL,
+  board_id TEXT NOT NULL,
+  title TEXT DEFAULT '',
+  x REAL DEFAULT 0,
+  y REAL DEFAULT 0,
+  width REAL DEFAULT 300,
+  height REAL DEFAULT 200,
+  created_at INTEGER
+);
+
 INSERT INTO thoughts (
   id, title, content, status, created_at, updated_at, color, date, images,
   type, parent_id, is_pinned, sort_order, chapter_id, board_x, board_y, board_group_id

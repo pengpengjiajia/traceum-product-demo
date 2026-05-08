@@ -8,11 +8,13 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { PILL, getFlatPillChrome } from "@shared/theme";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
+import { getWarehouseDetailLabel } from "../utils/displayLabels";
 
 const COLORS = {
   secondaryText: "#8E8E93",
@@ -231,6 +233,8 @@ export default function TemplateSwitcher({
   getFieldTemplates,
   onTemplateStructureChange,
 }) {
+  const { t } = useLanguage();
+
   // ── 滚动保护锁（防止滑动时触发 onPress）──────────────────────────────
   const isScrollingRef = useRef(false);
   const isSavingTemplateRef = useRef(false);
@@ -267,10 +271,16 @@ export default function TemplateSwitcher({
   };
 
   const handleDeleteTemplate = (tpl) => {
-    Alert.alert("删除模板", `确定要删除"${tpl.name}"模板吗？`, [
-      { text: "取消", style: "cancel" },
+    const displayName = getWarehouseDetailLabel(tpl.name, t);
+    Alert.alert(
+      t("warehouse.detail.deleteTemplate", "删除模板"),
+      t("warehouse.detail.deleteTemplateConfirm", "确定要删除\"{{name}}\"模板吗？", {
+        name: displayName,
+      }),
+      [
+      { text: t("common.cancel", "取消"), style: "cancel" },
       {
-        text: "删除",
+        text: t("common.delete", "删除"),
         style: "destructive",
         onPress: () => {
           deleteDetailTemplate(tpl.id).then(() => {
@@ -282,7 +292,8 @@ export default function TemplateSwitcher({
           });
         },
       },
-    ]);
+      ],
+    );
   };
 
   const handleSubmitTemplateName = async (inputValue) => {
@@ -291,7 +302,10 @@ export default function TemplateSwitcher({
 
     const isDuplicate = detailTemplates.some((tpl) => tpl.name === templateName);
     if (isDuplicate) {
-      Alert.alert("模板已存在", "请换一个名称。");
+      Alert.alert(
+        t("warehouse.detail.templateExistsTitle", "模板已存在"),
+        t("warehouse.detail.templateExistsMessage", "请换一个名称。"),
+      );
       return;
     }
 
@@ -314,7 +328,10 @@ export default function TemplateSwitcher({
       onTemplateStructureChange?.();
     } catch (error) {
       console.error("Failed to save detail template", error);
-      Alert.alert("保存失败", "模板保存失败，请重试。");
+      Alert.alert(
+        t("warehouse.detail.saveFailedTitle", "保存失败"),
+        t("warehouse.detail.templateSaveFailed", "模板保存失败，请重试。"),
+      );
     } finally {
       isSavingTemplateRef.current = false;
     }
@@ -323,11 +340,11 @@ export default function TemplateSwitcher({
   const handleAddTemplate = () => {
     if (isScrollingRef.current) return;
     prompt(
-      "新增模板",
-      "输入模板名称",
+      t("warehouse.detail.newTemplate", "新增模板"),
+      t("warehouse.detail.enterTemplateName", "输入模板名称"),
       [
-        { text: "取消", style: "cancel" },
-        { text: "保存", onPress: handleSubmitTemplateName },
+        { text: t("common.cancel", "取消"), style: "cancel" },
+        { text: t("common.save", "保存"), onPress: handleSubmitTemplateName },
       ],
       "plain-text",
       "",
@@ -357,7 +374,7 @@ export default function TemplateSwitcher({
       >
         <ModePill
           key={CUSTOM_MODE_PILL.id}
-          label={CUSTOM_MODE_PILL.name}
+          label={t("warehouse.detail.custom", CUSTOM_MODE_PILL.name)}
           isActive={activeTemplateId === CUSTOM_DETAIL_MODE}
           onPress={handleSelectCustomTemplate}
         />
@@ -367,7 +384,7 @@ export default function TemplateSwitcher({
           return (
             <ModePill
               key={tpl.id}
-              label={tpl.name}
+              label={getWarehouseDetailLabel(tpl.name, t)}
               isActive={isActive}
               onPress={() => handleSelectTemplate(tpl)}
               onLongPress={() => handleDeleteTemplate(tpl)}
@@ -383,7 +400,7 @@ export default function TemplateSwitcher({
           <View style={styles.addTemplateContent}>
             <Ionicons name="add" size={14} color={COLORS.secondaryText} />
             <Text style={styles.addTemplateText}>
-              新增模板
+              {t("warehouse.detail.newTemplate", "新增模板")}
             </Text>
           </View>
         </Bounceable>

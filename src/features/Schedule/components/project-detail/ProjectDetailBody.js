@@ -6,6 +6,7 @@ import DisclosureRow from "@shared/components/ui/DisclosureRow";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
+import { useLanguage } from "@shared/i18n";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
@@ -36,7 +37,17 @@ const normalizePreviewText = (value) => {
     .trim();
 };
 
+const getStageDisplayTitle = (stageTitle, t) => {
+  if (!stageTitle) {
+    return "";
+  }
+  return stageTitle === "默认阶段"
+    ? t("planning.detail.defaultStage", "默认阶段")
+    : stageTitle;
+};
+
 const ProjectDetailBody = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     ac,
     styles,
@@ -68,6 +79,7 @@ const ProjectDetailBody = ({ detail }) => {
 
   const projectNoteText = normalizePreviewText(project.content);
   const hasProjectNote = projectNoteText.length > 0;
+  const stageDisplayTitle = getStageDisplayTitle(stage?.title, t);
 
   return (
     <ScheduleCenteredDetailCard
@@ -84,7 +96,7 @@ const ProjectDetailBody = ({ detail }) => {
             onBlur={handleSaveTitle}
             onSubmitEditing={handleSaveTitle}
             returnKeyType="done"
-            placeholder="输入项目名称..."
+            placeholder={t("planning.detail.projectNamePlaceholder", "输入项目名称...")}
             placeholderTextColor={ac.text3}
           />
         ) : (
@@ -110,8 +122,11 @@ const ProjectDetailBody = ({ detail }) => {
         iconColor={goal || stage ? ac.text2 : ac.text1}
         title={
           goal || stage
-            ? `${goal ? goal.title : "未命名目标"}${stage ? ` / ${stage.title}` : ""}`
-            : "关联长期目标 (独立项目)"
+            ? `${goal ? goal.title : t("planning.detail.unnamedGoal", "未命名目标")}${stageDisplayTitle ? ` / ${stageDisplayTitle}` : ""}`
+            : t(
+                "planning.detail.linkedGoalStandalone",
+                "关联长期目标 (独立项目)",
+              )
         }
         titleStyle={[
           styles.projectPathText,
@@ -145,7 +160,9 @@ const ProjectDetailBody = ({ detail }) => {
           color={ac.text3}
           style={styles.projectNoteIcon}
         />
-        <Text style={styles.projectNoteLabel}>备注</Text>
+        <Text style={styles.projectNoteLabel}>
+          {t("planning.detail.note", "备注")}
+        </Text>
         <Text
           style={[
             styles.projectNoteText,
@@ -153,7 +170,7 @@ const ProjectDetailBody = ({ detail }) => {
           ]}
           numberOfLines={1}
         >
-          {hasProjectNote ? projectNoteText : "添加备注"}
+          {hasProjectNote ? projectNoteText : t("planning.detail.addNote", "添加备注")}
         </Text>
         <Ionicons
           name="chevron-forward"
@@ -167,7 +184,9 @@ const ProjectDetailBody = ({ detail }) => {
 
       <View>
         <View style={styles.progressHeader}>
-          <Text style={styles.sectionLabel}>当前进度</Text>
+          <Text style={styles.sectionLabel}>
+            {t("planning.detail.currentProgress", "当前进度")}
+          </Text>
           <Text style={styles.percentText}>{stats.percent}%</Text>
         </View>
         <View style={styles.progressBarBg}>
@@ -179,7 +198,10 @@ const ProjectDetailBody = ({ detail }) => {
           />
         </View>
         <Text style={styles.progressDetailText}>
-          {stats.completed}/{stats.total} 次已完成
+          {t("planning.detail.completionTimes", "{{completed}}/{{total}} 次已完成", {
+            completed: stats.completed,
+            total: stats.total,
+          })}
         </Text>
       </View>
 
@@ -190,7 +212,9 @@ const ProjectDetailBody = ({ detail }) => {
         iconSize={18}
         iconColor={ac.text2}
         iconStyle={styles.sectionHeaderIcon}
-        title={`关联行动 (${actions.length})`}
+        title={t("planning.detail.linkedActionsWithCount", "关联行动 ({{count}})", {
+          count: actions.length,
+        })}
         titleStyle={[styles.planSectionTitle, { marginLeft: 0 }]}
         style={styles.planSectionHeader}
         right={
@@ -218,7 +242,7 @@ const ProjectDetailBody = ({ detail }) => {
 
       {actions.length === 0 ? (
         <EmptyStateBlock
-          title="暂无行动"
+          title={t("planning.detail.noActions", "暂无行动")}
           style={[styles.emptyContainer, { paddingHorizontal: 0 }]}
           titleStyle={[styles.emptyText, { marginTop: 0 }]}
         />

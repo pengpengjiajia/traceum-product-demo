@@ -7,10 +7,8 @@ import {
   buildResolvedLinks,
   createSafeSelect,
   hydrateConnectedNodes,
-  mapCategoryNodes,
   mapItemNodes,
   mapPlanNodes,
-  mapStageNodes,
   mapThoughtNodes,
   normalizeGraphTimestamp,
   parseEndedAtFromBasicProperties,
@@ -29,37 +27,32 @@ export const getGraphData = async () => {
       thoughts,
       plans,
       stages,
-      categories,
       dbLinks,
       habitItems,
-      itemsWithCategory,
+      itemRelations,
     ] = await Promise.all([
       safeSelect(
         "SELECT id, title, image, created_at, status, basic_properties, category_id, parent_id, uncategorized_since FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
         "SELECT id, title, image, status, basic_properties, category_id, parent_id, uncategorized_since FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
       ),
       safeSelect(
-        "SELECT id, title, created_at FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'",
-        "SELECT id, title FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'",
+        "SELECT id, title, parent_id, created_at FROM thoughts WHERE deleted_at IS NULL AND COALESCE(type, 'thought') = 'thought' AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'",
+        "SELECT id, title, parent_id FROM thoughts WHERE deleted_at IS NULL AND COALESCE(type, 'thought') = 'thought' AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'",
       ),
       safeSelect(
-        "SELECT id, title, type, parent_id, stage_id, created_at FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
-        "SELECT id, title, type, parent_id, stage_id FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+        "SELECT id, title, type, parent_id, stage_id, created_at FROM plans WHERE deleted_at IS NULL AND type IN ('goal', 'project', 'habit') AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
+        "SELECT id, title, type, parent_id, stage_id FROM plans WHERE deleted_at IS NULL AND type IN ('goal', 'project', 'habit') AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
       ),
       safeSelect(
         "SELECT id, title, plan_id, created_at FROM stages WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
         "SELECT id, title, plan_id FROM stages WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
       ),
       safeSelect(
-        "SELECT id, title, parent_id, created_at FROM categories WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
-        "SELECT id, title, parent_id FROM categories WHERE title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'",
-      ),
-      safeSelect(
         "SELECT source_id, target_id, link_origin, created_at FROM links",
         "SELECT source_id, target_id FROM links",
       ),
       db.getAllAsync("SELECT habit_id, item_id FROM habit_items"),
-      db.getAllAsync("SELECT id, category_id, parent_id FROM items"),
+      db.getAllAsync("SELECT id, category_id, parent_id FROM items WHERE deleted_at IS NULL"),
     ]);
     const itemNodes = mapItemNodes({
       items,
@@ -72,26 +65,19 @@ export const getGraphData = async () => {
 
     const planNodes = mapPlanNodes(plans);
 
-    const stageNodes = mapStageNodes(stages);
-
-    const categoryNodes = mapCategoryNodes(categories);
-
     const allNodes = [
       ...itemNodes,
       ...thoughtNodes,
       ...planNodes,
-      ...stageNodes,
-      ...categoryNodes,
     ];
     const { resolvedLinks, connectionCountMap } = buildResolvedLinks({
       allNodes,
       dbLinks,
       itemNodes,
       planNodes,
-      stageNodes,
-      categoryNodes,
+      stages,
       habitItems,
-      itemsWithCategory,
+      itemRelations,
     });
     allNodes.forEach((node) => {
       node.connectionCount = connectionCountMap[String(node.id)] || 0;
@@ -107,11 +93,9 @@ export const getGraphData = async () => {
 export const getGraphTimeRange = async () => {
   try {
     const nodeTimeQueries = [
-      "SELECT created_at FROM thoughts WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND title != '无题' AND created_at IS NOT NULL",
+      "SELECT created_at FROM thoughts WHERE deleted_at IS NULL AND COALESCE(type, 'thought') = 'thought' AND title IS NOT NULL AND title != '' AND title != '无题' AND created_at IS NOT NULL",
       "SELECT created_at FROM items WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
-      "SELECT created_at FROM plans WHERE deleted_at IS NULL AND title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
-      "SELECT created_at FROM stages WHERE title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
-      "SELECT created_at FROM categories WHERE title IS NOT NULL AND title != '' AND title != '未分类' AND created_at IS NOT NULL",
+      "SELECT created_at FROM plans WHERE deleted_at IS NULL AND type IN ('goal', 'project', 'habit') AND title IS NOT NULL AND title != '' AND created_at IS NOT NULL",
     ];
     const eventTimeQueries = [
       "SELECT created_at FROM links WHERE created_at IS NOT NULL",
@@ -182,22 +166,20 @@ export const getGraphTimeRange = async () => {
 
 export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
   try {
-    const [dbLinks, plans, stages, habitItems, categories, itemsWithCategory] =
+    const [dbLinks, plans, stages, habitItems, itemRelations] =
       await Promise.all([
         db.getAllAsync("SELECT source_id, target_id FROM links"),
-        db.getAllAsync("SELECT id, parent_id, stage_id, type FROM plans"),
+        db.getAllAsync("SELECT id, parent_id, stage_id, type FROM plans WHERE deleted_at IS NULL AND type IN ('goal', 'project', 'habit')"),
         db.getAllAsync("SELECT id, plan_id FROM stages"),
         db.getAllAsync("SELECT habit_id, item_id FROM habit_items"),
-        db.getAllAsync("SELECT id, parent_id FROM categories"),
-        db.getAllAsync("SELECT id, category_id, parent_id FROM items"),
+        db.getAllAsync("SELECT id, category_id, parent_id FROM items WHERE deleted_at IS NULL"),
       ]);
     const adjacencyMap = buildAdjacencyMap({
       dbLinks,
       plans,
       stages,
       habitItems,
-      categories,
-      itemsWithCategory,
+      itemRelations,
     });
     const { visitedNodeIds, links: allLinks } = traverseConnectedNodes(adjacencyMap, nodeId);
 
@@ -207,7 +189,6 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
     }
 
     const nodes = await hydrateConnectedNodes({ db, nodeIds, centerId: nodeId });
-
     const nodeIdSet = new Set(nodes.map((node) => node.id));
     const filteredLinks = allLinks.filter(
       (link) => nodeIdSet.has(link.source) && nodeIdSet.has(link.target),

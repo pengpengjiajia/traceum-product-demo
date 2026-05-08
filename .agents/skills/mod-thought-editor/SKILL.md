@@ -37,6 +37,7 @@ depends: [eng-thought-template, eng-shared-components, sys-platform-layering]
 
 ## 回望边界
 
+- 回望页的 `相册馆` 只索引普通想法 / 日记模板中已经存在的图片（`thoughts.images` 与正文 Markdown 图片），点击照片进入对应 `BioDetail`。相册馆不得创建独立照片数据、复制图片、删除图片或接管编辑器图片能力；图片的增删改仍归 BioDetail / thought-template 引擎。
 - 回望页的 `想法馆` 只读取有 `thought_logs` 迭代记录的普通想法，作为“已经发生过迭代”的长期回看入口。
 - `想法馆` 只展示标题、迭代次数和最近迭代时间，点击进入 BioDetail；不得复刻想法首页分类胶囊、瀑布流、搜索、批量选择或白板入口。
 

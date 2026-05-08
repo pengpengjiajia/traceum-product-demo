@@ -15,12 +15,15 @@ import {
   prompt,
   showActionSheetWithOptions,
 } from "@shared/services/platformDialogs";
+import { useLanguage } from "@shared/i18n";
 
 export function useItemModalPicker({
   basicProperties,
   setBasicProperties,
   onBasicPropertiesValueChange,
 }) {
+  const { t } = useLanguage();
+
   /**
    * openPicker(config) — 打开系统级选择器或输入框。
    * iOS 走 Alert.prompt / ActionSheetIOS；其它平台走 platformDialogs fallback。
@@ -28,12 +31,12 @@ export function useItemModalPicker({
   const openPicker = useCallback((config = {}) => {
     if (config.showInput) {
       prompt(
-        config.title || "输入",
+        config.title || t("warehouse.detail.input", "输入"),
         config.subtitle || config.inputPlaceholder || "",
         [
-          { text: "取消", style: "cancel" },
+          { text: t("common.cancel", "取消"), style: "cancel" },
           {
-            text: config.inputSubmitLabel || "确认",
+            text: config.inputSubmitLabel || t("common.confirm", "确定"),
             onPress: (text) => {
               const value = (text || "").trim();
               if (value) {
@@ -59,7 +62,7 @@ export function useItemModalPicker({
       {
         title: config.title,
         message: config.subtitle,
-        options: [...labels, "取消"],
+        options: [...labels, t("common.cancel", "取消")],
         cancelButtonIndex,
       },
       (buttonIndex) => {
@@ -67,7 +70,7 @@ export function useItemModalPicker({
         options[buttonIndex]?.onPress?.();
       },
     );
-  }, []);
+  }, [t]);
 
   // ── CustomCalendarModal ──
   const [isCalendarVisible, setIsCalendarVisible] = useState(false);

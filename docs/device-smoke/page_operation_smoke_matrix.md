@@ -84,6 +84,7 @@
 - `device-smoke:recycle-bin-restore-entry` — planned
 - `device-smoke:recycle-bin-sort` — planned
 - `device-smoke:review-open-museum-entry` — planned
+- `device-smoke:review-album-museum-open-thought` — planned
 - `device-smoke:review-thought-museum-open-detail` — planned
 - `device-smoke:schedule-legacy-plan-bio-editor` — planned
 - `device-smoke:schedule-open-diary-detail` — planned

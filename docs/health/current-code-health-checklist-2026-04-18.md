@@ -46,7 +46,7 @@
 - [x] `DataCenterScreen` 的总加载补失败提示
 - [x] `DayRecordCard` 的关闭保存 / 快速新增想法补失败保护，卸载 flush 不再抛未处理 Promise
 - [x] `useActionDetail.lifecycle` 的标签加载 / 详情初始化 / 日志加载补失败保护
-- [x] `useProfileSettings` 的设置初始化 / 同步开关 / 回收周期补失败保护与失败回滚
+- [x] `useProfileSettings` 的设置初始化 / 同步开关 / 保留期限补失败保护与失败回滚
 - [x] `ProfileScreen` / `DataCenterScreen` 的主屏编排已拆薄：设置菜单、回望时间线内容拆到独立组件；外观设置组件保留但当前不挂载，主 Screen 不再承载整页细节
   - 文件：[src/features/Profile/screens/ProfileScreen.js](/Users/luopengjia/Downloads/APP/src/features/Profile/screens/ProfileScreen.js)
   - 文件：[src/features/Profile/screens/DataCenterScreen.js](/Users/luopengjia/Downloads/APP/src/features/Profile/screens/DataCenterScreen.js)

@@ -114,6 +114,14 @@ const actionCardBodyPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/ActionCardBody.js",
 );
+const zoomableImagePreviewModalPath = path.join(
+  root,
+  "src/shared/components/ui/ZoomableImagePreviewModal.js",
+);
+const thoughtActionLinksPath = path.join(
+  root,
+  "src/shared/database/thoughts/thoughtActionLinks.js",
+);
 const actionDurationLayerPath = path.join(
   root,
   "src/features/Schedule/components/tidal-flow/ActionDurationLayer.js",
@@ -194,6 +202,8 @@ const energyRow = fs.readFileSync(energyRowPath, "utf8");
 const actionDisplayModel = fs.readFileSync(actionDisplayModelPath, "utf8");
 const actionTimeAnchor = fs.readFileSync(actionTimeAnchorPath, "utf8");
 const actionCardBody = fs.readFileSync(actionCardBodyPath, "utf8");
+const zoomableImagePreviewModal = fs.readFileSync(zoomableImagePreviewModalPath, "utf8");
+const thoughtActionLinks = fs.readFileSync(thoughtActionLinksPath, "utf8");
 const actionDurationLayer = fs.readFileSync(actionDurationLayerPath, "utf8");
 const focusTimer = fs.readFileSync(focusTimerPath, "utf8");
 const focusTimerRun = fs.readFileSync(focusTimerRunPath, "utf8");
@@ -338,14 +348,23 @@ if (
   fail("FocusTimer active progress must stay a subtle graphite arc with a SelectionPillSurface material end cap, slightly above optical center, without shadow-glow layers.");
 }
 
+const focusExitAlertTitleOk =
+  /Alert\.alert\(["']退出专注？["']/.test(focusTimer) ||
+  /Alert\.alert\(\s*t\(["']planning\.focus\.exitTitle["'],\s*["']退出专注？["']\)/.test(
+    focusTimer,
+  );
+const focusExitAlertSavesOk = /Alert\.alert\([\s\S]*saveAndCloseRef\.current\?\.\(\)/.test(
+  focusTimer,
+);
+
 if (
   !/SelectionPillSurface/.test(focusTimerRun) ||
   !/state=\{state\}/.test(focusTimerRun) ||
   /ToolbarIconButton|onCloseAttempt|icon=["']close["']/.test(focusTimerRun) ||
-  !/Alert\.alert\(["']退出专注？["']/.test(focusTimer) ||
+  !focusExitAlertTitleOk ||
   !/当前专注将不会被保存。/.test(focusTimer) ||
   !/onPress:\s*resetAndClose/.test(focusTimer) ||
-  !/Alert\.alert\(["']退出专注？["'][\s\S]*saveAndCloseRef\.current\?\.\(\)/.test(focusTimer) ||
+  !focusExitAlertSavesOk ||
   /finishSession|showNoteInput|setShowNoteInput/.test(focusTimer) ||
   /TextInput|noteInput|saveBtn|写下一句话|保存感悟|跳过，直接结束/.test(
     focusTimerRun + focusTimerStyles,
@@ -571,6 +590,21 @@ if (
 }
 
 if (
+  !/t\.images/.test(thoughtActionLinks) ||
+  !/images:\s*safeParseImages\(row\.images\)/.test(thoughtActionLinks) ||
+  !/getActionCardImageUris/.test(actionDisplayModel) ||
+  !/extractInlineImageUris/.test(actionDisplayModel) ||
+  !/imageUris:\s*getActionCardImageUris\(action,\s*linkedThoughts\)/.test(actionDisplayModel) ||
+  !/display\.imageUris/.test(actionCardBody) ||
+  !/actionImagePreviewRow/.test(actionCardBody) ||
+  !/ZoomableImagePreviewModal/.test(actionCardBody) ||
+  !/Gesture\.Pinch\(\)/.test(zoomableImagePreviewModal) ||
+  !/contentFit="contain"/.test(zoomableImagePreviewModal)
+) {
+  fail("Action cards must reuse action/thought template image data as compact tappable thumbnails with shared zoomable preview.");
+}
+
+if (
   !/getActionStartTime/.test(actionDisplayModel) ||
   !/hasActionTimeAnchor/.test(actionDisplayModel) ||
   !/formatActionDuration/.test(actionDisplayModel) ||
@@ -658,6 +692,8 @@ for (const token of [
   "durationText",
   "actionAnchorCard",
   "actionDescription",
+  "actionImagePreviewRow",
+  "actionImageThumb",
   "actionMetaRow",
 ]) {
   if (!actionRowRenderers.includes(token)) {

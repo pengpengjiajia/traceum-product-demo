@@ -155,11 +155,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ProfileScreen.js",
-          "snippets": ["settings.items.review", "navigation.navigate(\"DataCenter\")"]
+          "snippets": ["settings.items.focusMuseum", "navigation.navigate(\"DataCenter\", { focusMuseumOnly: true })"]
         },
         {
           "path": "src/features/Profile/screens/DataCenterScreen.js",
-          "snippets": ["Alert.alert(\"加载失败\", \"回望数据加载失败，请稍后重试。\")"]
+          "snippets": ["profile.alerts.loadFailedTitle", "profile.alerts.reviewLoadFailed"]
         }
       ]
     },
@@ -168,11 +168,11 @@
       "priority": "P0",
       "domain": "warehouse",
       "page": "ProfileScreen",
-      "surface": "仓库 · 未分类生命周期",
-      "control": "回收周期",
-      "trigger": "点击回收周期并选择天数",
+      "surface": "仓库 · 未分类移出规则",
+      "control": "保留期限",
+      "trigger": "点击保留期限并选择天数",
       "dataImpact": "systemPreference",
-      "successState": "保存 uncategorized_sediment_days；后续打开回收站会按周期沉淀未分类实体。",
+      "successState": "保存 uncategorized_sediment_days；未分类实体超过保留期限仍未归类时会自动移出未分类并进入回收站。",
       "cancelState": "ActionSheet 取消时不改 AsyncStorage。",
       "failureState": "保存失败回滚 UI 值并 Alert。",
       "autoGates": ["audit:uncategorized-item-lifecycle", "audit:uncategorized-restore", "audit:page-contracts"],
@@ -194,9 +194,9 @@
       "priority": "P0",
       "domain": "warehouse",
       "page": "ProfileScreen",
-      "surface": "仓库 · 未分类生命周期",
-      "control": "查看实体回收站",
-      "trigger": "点击查看实体回收站",
+      "surface": "仓库 · 未分类移出规则",
+      "control": "自动移出的实体",
+      "trigger": "点击自动移出的实体",
       "dataImpact": "none",
       "successState": "进入 RecycleBin 且 initialFilter=item。",
       "cancelState": "无取消态。",
@@ -545,7 +545,7 @@
         },
         {
           "path": "src/features/Thought/components/bio-detail/BioDetailModals.js",
-          "snippets": ["Alert.alert(\"删除图片\", \"确定删除这张图片？\"", "onPress={handleRequestDeletePreviewImage}"]
+          "snippets": ["Alert.alert(\"删除图片\", \"确定删除这张图片？\"", "onDelete={canDeletePreviewImage ? handleRequestDeletePreviewImage : null}"]
         }
       ]
     },
@@ -707,7 +707,7 @@
       "sourceAnchors": [
         {
           "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
-          "snippets": ["openRadialMenuAt", "setScrollEnabledRef.current?.(false)", "getRadialItems(boardType)"]
+          "snippets": ["openRadialMenuAt", "setScrollEnabledRef.current?.(false)", "getRadialItems(t)"]
         }
       ]
     },
@@ -720,9 +720,9 @@
       "control": "卡片",
       "trigger": "选择卡片并输入标题后添加",
       "dataImpact": "writes",
-      "successState": "thought 白板插入 seed thought 并写入 board position；panorama/warehouse 白板转为导入对应类型。",
+      "successState": "thought / warehouse / panorama 白板都插入 board-local seed thought 并写入 board position。",
       "cancelState": "prompt 取消或空标题不写库。",
-      "failureState": "不得把 panorama/warehouse 的卡片新建成普通 thought。",
+      "failureState": "不得按 boardType 分叉成仓库或规划专用新增链路。",
       "autoGates": ["audit:whiteboard-data", "audit:whiteboard-contract", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:whiteboard-add-card"],
       "releaseBlocker": true,
@@ -773,11 +773,11 @@
       "sourceAnchors": [
         {
           "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
-          "snippets": ["setImportVisibleRef.current?.(true)", "import_entity"]
+          "snippets": ["setImportVisibleRef.current?.(true)", "key: \"import\""]
         },
         {
           "path": "src/features/Thought/components/ImportCardModal.js",
-          "snippets": ["导入卡片", "searchMentionCandidates(queryText)", "if (!queryText) return []", "Alert.alert(\"导入失败\"", "onPress={() => handleSelect(item)}"]
+          "snippets": ["导入卡片", "searchMentionCandidates(queryText)", "if (!queryText) return []", "t(\"whiteboard.import.failedTitle\", \"导入失败\")", "onPress={() => handleSelect(item)}"]
         }
       ]
     },
@@ -790,16 +790,16 @@
       "control": "分组",
       "trigger": "选择分组",
       "dataImpact": "writes",
-      "successState": "thought 白板创建 board group；panorama 白板提示不使用分组框，warehouse 白板提示分组来自分类，不手动建普通分组。",
-      "cancelState": "非 thought 白板仅提示，不写库。",
-      "failureState": "不得在规划/仓库白板创建错误类型分组。",
+      "successState": "thought / warehouse 白板创建普通 board group；panorama 白板提示不使用分组框。",
+      "cancelState": "panorama 仅提示，不写库。",
+      "failureState": "不得在仓库白板保留两项菜单或拦截普通分组创建；不得在规划白板创建普通分组。",
       "autoGates": ["audit:whiteboard-contract", "audit:whiteboard-data", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:whiteboard-create-group"],
       "releaseBlocker": false,
       "sourceAnchors": [
         {
           "path": "src/engines/whiteboard/hooks/useWhiteboardRadialMenu.js",
-          "snippets": ["await createBoardGroup(", "\"规划空间不使用分组框\"", "\"仓库分组来自分类\""]
+          "snippets": ["await createBoardGroup(", "\"规划空间不使用分组框\""]
         }
       ]
     },
@@ -812,9 +812,9 @@
       "control": "照片 / 拍照",
       "trigger": "选择照片或拍照并完成系统选择",
       "dataImpact": "writes",
-      "successState": "仅 thought 白板允许图片卡；持久化图片 URI 后插入 image thought 并定位。",
+      "successState": "thought / warehouse / panorama 白板都允许本地图片卡；持久化图片 URI 后插入 image thought 并定位。",
       "cancelState": "系统选择取消或权限拒绝时不写库。",
-      "failureState": "不得让非 thought 白板插入图片卡；权限失败必须提示。",
+      "failureState": "不得按 boardType 拦截仓库或规划白板的图片卡；权限失败必须提示。",
       "autoGates": ["audit:whiteboard-data", "audit:backup-roundtrip", "audit:page-contracts"],
       "manualEvidence": ["device-smoke:whiteboard-photo-camera"],
       "releaseBlocker": false,
@@ -981,7 +981,7 @@
         },
         {
           "path": "src/features/Warehouse/hooks/useAddItemScreenController.js",
-          "snippets": ["Alert.alert(\"加载失败\", \"分类数据暂时无法读取，请稍后再试。\")", "Alert.alert(\"加载失败\", \"实体关联记录暂时无法读取，请稍后再试。\")"]
+          "snippets": ["warehouse.detail.categoryLoadFailed", "warehouse.detail.relationLoadFailed"]
         },
         {
           "path": "src/features/Warehouse/screens/AddItemScreen.js",
@@ -1123,7 +1123,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Warehouse/hooks/useCategoryOps.js",
-          "snippets": ["Alert.alert(\"确认删除?\"", "handleDeleteCategory(categoryId)", "await deleteCategory(categoryId);"]
+          "snippets": ["Alert.alert(t(\"warehouse.detail.confirmDeleteTitle\", \"确认删除\")", "handleDeleteCategory(categoryId)", "await deleteCategory(categoryId);"]
         },
         {
           "path": "src/shared/database/categories.js",
@@ -1601,7 +1601,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Warehouse/components/PropertyGrid.js",
-          "snippets": ["\"重命名信息\"", "renameProperty(index, newLabel)", "removeProperty(index)", "Alert.alert(\"系统字段\"", "Alert.alert(\"固定字段\""]
+          "snippets": ["\"重命名信息\"", "renameProperty(index, newLabel)", "removeProperty(index)", "warehouse.detail.systemFieldTitle", "warehouse.detail.fixedFieldTitle"]
         },
         {
           "path": "src/features/Warehouse/components/CustomFieldBlock.js",
@@ -1661,7 +1661,7 @@
         },
         {
           "path": "src/features/Schedule/hooks/useActionDetail.ts",
-          "snippets": ["Alert.alert(\"✅ 已同步\", \"行动已同步到 Apple 日历/提醒事项\")", "Alert.alert(\"同步失败\", getErrorMessage(error))"]
+          "snippets": ["planning.detail.appleSyncDoneTitle", "planning.detail.appleSyncDoneMessage", "Alert.alert(t(\"planning.detail.syncFailedTitle\", \"同步失败\"), getErrorMessage(error))"]
         }
       ]
     },
@@ -1761,7 +1761,7 @@
         },
         {
           "path": "src/features/Schedule/components/PlanDraftCreateModal.js",
-          "snippets": ["const handleCreate = useCallback(async () => {", "Alert.alert(\"提示\", `请输入${typeLabel}名称`);", "Alert.alert(\"建立失败\", \"请稍后重试。\");", "onPress={handleCreate}"]
+          "snippets": ["const handleCreate = useCallback(async () => {", "planning.create.missingName", "planning.create.failedTitle", "onPress={handleCreate}"]
         },
         {
           "path": "src/features/Schedule/screens/PlanPanoramaScreen.js",
@@ -1895,7 +1895,7 @@
         },
         {
           "path": "src/engines/thought-template/useMentionActions.js",
-          "snippets": ["export default function useMentionActions", "navigation.push(\"BioDetail\"", "navigation?.navigate?.(\"AddItem\"", "Alert.alert(\"提示\", `找不到分类 \"${targetTitle}\" 的白板`);", "Alert.alert(\"未找到\", `没有找到名为\"${targetTitle}\"的内容`);", "Alert.alert(\"跳转失败\", `无法打开 \"${targetTitle}\"，请稍后重试。`);", "Alert.alert(\"创建失败\", \"新想法创建失败，请稍后重试。\");", "Alert.alert(\"创建失败\", \"新实体创建失败，请稍后重试。\");"]
+          "snippets": ["export default function useMentionActions", "navigation.push(\"BioDetail\"", "navigation?.navigate?.(\"AddItem\"", "thoughts.editor.missingCategoryBoard", "thoughts.editor.nodeNotFoundMessage", "thoughts.editor.jumpFailedMessage", "thoughts.editor.createThoughtFailed", "thoughts.editor.createEntityFailed"]
         },
         {
           "path": "src/features/Thought/screens/BioDetailScreen.js",
@@ -2155,7 +2155,7 @@
         },
         {
           "path": "src/features/Warehouse/screens/EntityValueMuseumScreen.js",
-          "snippets": ["onPress={() => navigation.navigate(\"AddItem\", { item, categoryTitle: \"实体详情\" })}"]
+          "snippets": ["navigation.navigate(\"AddItem\"", "profile.valueMuseum.entityDetail"]
         },
         {
           "path": "src/features/Warehouse/screens/HomeScreen.js",
@@ -2295,10 +2295,10 @@
       "domain": "profile",
       "page": "DataCenter",
       "surface": "回望馆入口",
-      "control": "想法馆 / 规划馆 / 实体价值馆 / 旧物博物馆",
-      "trigger": "点击回望页的想法馆、规划馆、实体价值馆或旧物博物馆入口",
+      "control": "相册馆 / 想法馆 / 规划馆 / 实体价值馆 / 旧物博物馆",
+      "trigger": "点击回望页的相册馆、想法馆、规划馆、实体价值馆或旧物博物馆入口",
       "dataImpact": "none",
-      "successState": "打开 ReviewThoughtMuseum、ReviewPlanningMuseum、EntityValueMuseum 或 Museum，保留回望页聚合状态；统计由回望聚合数据展示。",
+      "successState": "打开 ReviewAlbumMuseum、ReviewThoughtMuseum、ReviewPlanningMuseum、EntityValueMuseum 或 Museum，保留回望页聚合状态；统计由回望聚合数据展示。",
       "cancelState": "无取消态；返回后仍在回望。",
       "failureState": "不得打开不存在的 route 或错误页面；导航不可丢失当前导航栈。",
       "autoGates": ["audit:review-findings", "audit:page-contracts"],
@@ -2307,11 +2307,33 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/components/ReviewTimeline.js",
-          "snippets": ["const ReviewMuseumCard = ({", "onPress={() => navigation?.navigate(\"ReviewThoughtMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewPlanningMuseum\")}", "onPress={() => navigation?.navigate(\"EntityValueMuseum\")}", "onPress={() => navigation?.navigate(\"Museum\")}", "museumCount={entityMuseumStats?.museumCount || 0}"]
+          "snippets": ["const ReviewMuseumCard = ({", "onPress={() => navigation?.navigate(\"ReviewAlbumMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewThoughtMuseum\")}", "onPress={() => navigation?.navigate(\"ReviewPlanningMuseum\")}", "onPress={() => navigation?.navigate(\"EntityValueMuseum\")}", "onPress={() => navigation?.navigate(\"Museum\")}", "museumCount={entityMuseumStats?.museumCount || 0}"]
         },
         {
           "path": "src/features/Warehouse/screens/EntityValueMuseumScreen.js",
           "snippets": ["const nextItems = await getEntityValueMuseumItems();", "Alert.alert(\"加载失败\", \"实体价值馆暂时无法打开，请稍后再试。\");"]
+        }
+      ]
+    },
+    {
+      "id": "REVIEW_ALBUM_MUSEUM_OPEN_THOUGHT",
+      "priority": "P1",
+      "domain": "profile",
+      "page": "ReviewAlbumMuseum",
+      "surface": "相册馆时间轴",
+      "control": "照片条目",
+      "trigger": "点击相册馆中的照片",
+      "dataImpact": "writes",
+      "successState": "打开对应 BioDetail；照片仍来源于想法模板，不生成独立照片记录；返回时沿用 BioDetail 的保存合同。",
+      "cancelState": "返回列表时不改变相册馆聚合状态。",
+      "failureState": "加载失败必须 Alert；不得白屏、不得打开错误想法、不得丢失图片 URI。",
+      "autoGates": ["audit:review-findings", "audit:page-contracts"],
+      "manualEvidence": ["device-smoke:review-album-museum-open-thought"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Profile/screens/ReviewAlbumMuseumScreen.js",
+          "snippets": ["const nextItems = await getReviewAlbumMuseumItems();", "navigation.navigate(\"BioDetail\"", "bioItem: photo.thought"]
         }
       ]
     },
@@ -2333,7 +2355,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Profile/screens/ReviewThoughtMuseumScreen.js",
-          "snippets": ["Alert.alert(\"加载失败\", \"想法馆暂时无法打开，请稍后再试。\");", "navigation.navigate(\"BioDetail\"", "bioItem: { ...item, type: \"thought\" }"]
+          "snippets": ["profile.alerts.thoughtMuseumLoadFailed", "navigation.navigate(\"BioDetail\"", "bioItem: { ...item, type: \"thought\" }"]
         }
       ]
     },
@@ -2381,11 +2403,11 @@
       "sourceAnchors": [
         {
           "path": "src/engines/thought-template/LiveMarkdownEditor.js",
-          "snippets": ["Alert.alert(\"删除图片\", \"确定从文中删除这张图片？\"", "onLongPress={() => handleDeleteImage(idx)}"]
+          "snippets": ["Alert.alert(t(\"thoughts.editor.deleteImageTitle\", \"删除图片\")", "thoughts.editor.deleteImageMessage", "onLongPress={() => handleDeleteImage(idx)}"]
         },
         {
           "path": "src/engines/thought-template/MarkdownToolbar.js",
-          "snippets": ["title: \"插入图片\"", "options: [\"文中插入\", \"底部插入\", \"取消\"]", "onLongPress={handleHeadingLongPress}", "<Bounceable style={s.btn} onPress={handlePress}>", "onPress={() => handleSelectHeading(level)}", "onPress={() => setShowHeadingPicker(false)}"]
+          "snippets": ["showActionSheetWithOptions(", "thoughts.editor.insertImage", "<ToolbarButton key={item.id} item={item} onPress={handleFormat} />", "onLongPress={handleHeadingLongPress}", "<Bounceable style={s.btn} onPress={handlePress}>", "onPress={() => handleSelectHeading(level)}", "onPress={() => setShowHeadingPicker(false)}"]
         }
       ]
     },
@@ -2454,7 +2476,7 @@
       "control": "导入 Apple 日历 / 导出到 Apple 日历",
       "trigger": "点击导入或导出并在二次确认里开始",
       "dataImpact": "writes",
-      "successState": "导入读取近 30 天和未来 60 天事件并创建行动；导出将有时间的行动写入有径日历；完成后显示导入/导出、跳过、失败数。",
+      "successState": "导入读取近 30 天和未来 60 天事件并创建行动；导出将有时间的行动写入 Traceum 日历；完成后显示导入/导出、跳过、失败数。",
       "cancelState": "平台不支持、权限拒绝或二次确认取消时不导入/导出。",
       "failureState": "导入/导出异常必须 Alert 失败原因。",
       "autoGates": ["audit:ios-release", "audit:platform-capabilities", "audit:page-contracts"],
@@ -2493,11 +2515,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/PlanDetailModal.js",
-          "snippets": ["options: [\"取消\", \"删除项目\"]", "handleDelete();"]
+          "snippets": ["t(\"planning.detail.deleteProject\", \"删除项目\")", "handleDelete();"]
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["options: [\"取消\", \"删除项目\"]", "handleDeleteProject();"]
+          "snippets": ["t(\"planning.detail.deleteProject\", \"删除项目\")", "handleDeleteProject();"]
         },
         {
           "path": "src/features/Schedule/components/plan-detail/PlanDetailHeader.js",
@@ -2527,11 +2549,11 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["const getProjectStatusKey = (project, today = getTodayDate()) => {", "return \"overdue\";", "const statusKey = getProjectStatusKey(project);"]
+          "snippets": ["const getProjectStatusKey = (project, stats = null, today = getTodayDate()) => {", "return \"overdue\";", "const statusKey = getProjectStatusKey(projectDisplaySnapshot, stats);"]
         },
         {
           "path": "src/features/Schedule/components/ProjectDetailModal.js",
-          "snippets": ["const handleSaveStartDate = useCallback", "await updatePlanStartDate(project.id, dateStr);", "Alert.alert(\"保存失败\", \"结束日期暂时无法保存，请稍后重试。\")"]
+          "snippets": ["const handleSaveStartDate = useCallback", "await updatePlanStartDate(project.id, dateStr);", "planning.detail.endDateSaveFailed"]
         },
         {
           "path": "src/features/Schedule/components/project-detail/ProjectDetailBody.js",
@@ -2557,7 +2579,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/components/action-detail/ActionDetailAuxModals.js",
-          "snippets": ["Alert.alert(\"日期无效\", \"截止日期不能早于开始日期\")", "Alert.alert(\"保存失败\", \"开始日期暂时无法保存，请稍后重试。\")", "Alert.alert(\"保存失败\", \"截止日期暂时无法保存，请稍后重试。\")"]
+          "snippets": ["planning.detail.invalidDateTitle", "planning.detail.startDateSaveFailed", "planning.detail.endDateSaveFailed"]
         }
       ]
     },
@@ -2601,7 +2623,7 @@
       "sourceAnchors": [
         {
           "path": "src/shared/components/domain/ColorLabelPicker.js",
-          "snippets": ["Alert.alert(\"加载失败\", \"颜色标签加载失败，请稍后重试。\");", "await updatePlanColorType(planId, key);", "await addColorLabel(key, customColorInput, labelName);", "await deleteColorLabel(ul.key);", "setCustomColorInput(hex);", "onPress={handleAddCustom}", "onClear?.();"]
+          "snippets": ["planning.detail.colorLabelsLoadFailed", "await updatePlanColorType(planId, key);", "await addColorLabel(key, customColorInput, labelName);", "await deleteColorLabel(ul.key);", "setCustomColorInput(hex);", "onPress={handleAddCustom}", "onClear?.();"]
         },
         {
           "path": "src/engines/thought-template/useBioEditor.js",
@@ -2631,7 +2653,7 @@
         },
         {
           "path": "src/features/Warehouse/components/DraggablePillRow.js",
-          "snippets": ["Alert.alert(\"确认删除\", message, ["]
+          "snippets": ["Alert.alert(t(\"warehouse.detail.confirmDeleteTitle\", \"确认删除\"), message, ["]
         }
       ]
     },
@@ -2861,7 +2883,29 @@
       "sourceAnchors": [
         {
           "path": "src/features/Schedule/hooks/useActionDetail.lifecycle.ts",
-          "snippets": ["Alert.alert(\"加载失败\", \"颜色标签暂时无法读取，请稍后再试。\")", "Alert.alert(\"加载失败\", \"行动详情暂时无法完整打开，请稍后再试。\")", "Alert.alert(\"加载失败\", \"行动记录暂时无法读取，请稍后再试。\")"]
+          "snippets": ["planning.detail.colorLabelsLoadFailed", "planning.detail.actionDetailLoadFailed", "planning.detail.actionLogsLoadFailed"]
+        }
+      ]
+    },
+    {
+      "id": "SCHEDULE_ACTION_IMAGE_PREVIEW",
+      "priority": "P1",
+      "domain": "schedule",
+      "page": "Schedule",
+      "surface": "当下行动图片",
+      "control": "图片预览",
+      "trigger": "点击当下行动卡片中的图片缩略图",
+      "dataImpact": "none",
+      "successState": "只打开图片预览态，不触发行动卡片打开或打卡；关闭预览不写数据。",
+      "cancelState": "关闭预览时保持行动状态不变。",
+      "failureState": "不得因为缩略图点击冒泡导致打开错误行动详情或写入完成状态。",
+      "autoGates": ["audit:page-contracts"],
+      "manualEvidence": ["device-smoke:schedule-action-image-preview"],
+      "releaseBlocker": false,
+      "sourceAnchors": [
+        {
+          "path": "src/features/Schedule/components/tidal-flow/ActionCardBody.js",
+          "snippets": ["const handlePreviewImage = useCallback((uri, event) => {", "onPress={(event) => handlePreviewImage(uri, event)}", "onPressIn={(event) => event?.stopPropagation?.()}"]
         }
       ]
     },
@@ -2931,7 +2975,7 @@
       "sourceAnchors": [
         {
           "path": "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
-          "snippets": ["Alert.alert(", "\"规划节点来自规划列表\"", "`删除 ${deletableIds.length} 张卡片`", "removeItemFromBoard", "removePlanFromBoard"]
+          "snippets": ["Alert.alert(", "\"规划节点来自规划列表\"", "whiteboard.alerts.deleteCardsTitle", "removeItemFromBoard", "removePlanFromBoard"]
         }
       ]
     },

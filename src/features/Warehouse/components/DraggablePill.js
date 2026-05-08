@@ -4,6 +4,7 @@ import { prompt } from "@shared/services/platformDialogs";
 import { getSoulAttribute } from "@shared/theme/constants";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import { SelectionPillSurface } from "@shared/components/ui/SelectionPill";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 import { styles } from "./DraggablePillRow.styles";
 
@@ -29,6 +30,7 @@ const DraggablePill = React.memo(function DraggablePill({
   handleDelete,
   onRename,
 }) {
+  const { t } = useLanguage();
   const pillPressScale = getPressScale(pill.id);
   const visualState = isSpotlight || isActive ? "selected" : "inactive";
   const pillColor = pill.color_type ? getSoulAttribute(pill.color_type).color : "#1C1C1E";
@@ -126,10 +128,10 @@ const DraggablePill = React.memo(function DraggablePill({
             onPress={() => {
               const actions = [
                 {
-                  text: "重命名",
+                  text: t("common.rename", "重命名"),
                   onPress: () => {
                     prompt(
-                      "重命名分类",
+                      t("warehouse.detail.renameCategory", "重命名分类"),
                       null,
                       (newTitle) => {
                         if (newTitle && newTitle.trim()) {
@@ -144,12 +146,12 @@ const DraggablePill = React.memo(function DraggablePill({
               ];
               if (canDelete) {
                 actions.push({
-                  text: "删除",
+                  text: t("common.delete", "删除"),
                   style: "destructive",
                   onPress: () => handleDelete(pill),
                 });
               }
-              actions.push({ text: "取消", style: "cancel" });
+              actions.push({ text: t("common.cancel", "取消"), style: "cancel" });
               Alert.alert(pill.label, null, actions);
             }}
             icon="pencil"

@@ -1,4 +1,4 @@
-# 减熵 App — 上架页面操作合同矩阵
+# Traceum — 上架页面操作合同矩阵
 
 > 目标：把上架前的页面操作逻辑从“靠记忆”收口成可审计合同，降低 AI 修改时的不确定性。
 > 本文不是替代真机 smoke，而是定义每个页面的 P0 操作、自动门禁和必须手测的交互边界。
@@ -77,10 +77,11 @@
 | `PROFILE_IMPORT_BACKUP` | ProfileScreen | 恢复数据 (Import) | restore |
 | `PROFILE_OPEN_RECYCLE_BIN` | ProfileScreen | 回收站 | none |
 | `PROFILE_OPEN_DATA_CENTER` | ProfileScreen | 回望 | none |
-| `REVIEW_OPEN_MUSEUM_ENTRY` | DataCenter | 实体价值馆 / 旧物博物馆 / 想法馆入口 | none |
+| `REVIEW_OPEN_MUSEUM_ENTRY` | DataCenter | 相册馆 / 想法馆 / 规划馆 / 实体价值馆 / 旧物博物馆入口 | none |
+| `REVIEW_ALBUM_MUSEUM_OPEN_THOUGHT` | ReviewAlbumMuseum | 照片条目 | writes |
 | `REVIEW_THOUGHT_MUSEUM_OPEN_DETAIL` | ReviewThoughtMuseum | 迭代想法条目 | writes |
-| `PROFILE_SET_UNCATEGORIZED_SEDIMENT` | ProfileScreen | 回收周期 | systemPreference |
-| `PROFILE_OPEN_ITEM_RECYCLE_BIN` | ProfileScreen | 查看实体回收站 | none |
+| `PROFILE_SET_UNCATEGORIZED_SEDIMENT` | ProfileScreen | 保留期限 | systemPreference |
+| `PROFILE_OPEN_ITEM_RECYCLE_BIN` | ProfileScreen | 自动移出的实体 | none |
 
 ### Warehouse / Museum / Recycle Bin
 
@@ -296,7 +297,7 @@
 
 | 页面 / Route | P0 操作 | 自动门已覆盖 | 需真机手测 | 需补门 |
 |---|---|---|---|---|
-| DataCenter | 回望数据、完整空间入口、旧物博物馆入口、规划/实体/想法入口 | `mod-profile-review`, `audit:review-findings`, `audit:device-checklist` | 大数据量滚动、入口跳转 | 建议补 DataCenter smoke |
+| DataCenter | 回望数据、相册馆/想法馆/规划馆/实体价值馆/旧物博物馆入口 | `mod-profile-review`, `audit:review-findings`, `audit:device-checklist` | 大数据量滚动、入口跳转 | 建议补 DataCenter smoke |
 | RecycleBin | 恢复、永久删除、筛选、自动清理剩余天数 | `audit:uncategorized-restore`, `audit:db-integrity`, `audit:db-orphans` | iOS ActionSheet、Android Alert fallback、永久删除确认 | 建议补 RecycleBin UI smoke |
 | ProfileScreen | 备份、恢复、回收站、回望、Apple-only 设置入口 | `audit:backup`, `audit:backup-roundtrip`, `audit:restore-open`, `audit:android-surface`, `audit:ios-release` | 文件选择器、分享面板、权限弹窗 | 备份恢复仍需真机实跑 |
 

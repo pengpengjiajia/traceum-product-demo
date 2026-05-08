@@ -78,15 +78,18 @@
 
 | 页面 / 入口 | 当前活跃能力 | 关键代码 |
 |-------------|-------------|----------|
-| `Profile` | 导出/恢复、回收站、回望、未分类实体回收周期、深色模式、Apple 同步 | `src/features/Profile/screens/ProfileScreen.js` |
-| `DataCenter` | 时间回望：范围选择、专注变化、实体回望、旧物博物馆预览、当天做过/想过/照面/连接 | `src/features/Profile/screens/DataCenterScreen.js` |
+| `Profile` | 导出/恢复、回收站、回望馆入口、未分类实体保留期限、Apple 同步 | `src/features/Profile/screens/ProfileScreen.js` |
+| `DataCenter` | 回望：专注趋势、点击日期查看当天行动/新实体/新想法、回望馆入口 | `src/features/Profile/screens/DataCenterScreen.js` |
+| `ReviewAlbumMuseum` | 相册馆：从想法模板图片生成时间轴，点击照片进入对应想法 | `src/features/Profile/screens/ReviewAlbumMuseumScreen.js` |
+| `ReviewThoughtMuseum` | 想法馆：迭代沉淀想法 | `src/features/Profile/screens/ReviewThoughtMuseumScreen.js` |
+| `ReviewPlanningMuseum` | 规划馆：复用规划全景查看逾期规划 | `src/features/Profile/screens/ReviewPlanningMuseumScreen.js` |
 | `RecycleBin` | 回收站 | `src/features/Profile/screens/RecycleBinScreen.js` |
 
 当前 Profile 域的活跃产品语义：
 
 - 这是**设置页**，不是独立主题中心
 - “外观”区当前暂时隐藏；深色模式底层保留，但 Profile 不展示开关
-- 仓库未分类生命周期在这里配置
+- 仓库未分类实体的保留期限在这里配置
 
 ---
 

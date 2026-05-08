@@ -23,6 +23,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
+import { useLanguage } from "@shared/i18n";
 import { modalKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 
@@ -31,6 +32,7 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
   const [images, setImages] = useState([]);
   const inputRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
 
   // 打开时重置 + 聚焦
   useEffect(() => {
@@ -90,13 +92,13 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
       >
         <PageSheetHeader
           onClose={handleDismiss}
-          closeLabel="取消"
+          closeLabel={t("common.cancel", "取消")}
           center={
             <View style={s.timeBadge}>
               <Text style={s.timeLabel}>📍 {timePoint}</Text>
             </View>
           }
-          rightLabel="记录"
+          rightLabel={t("schedule.moment.record", "记录")}
           rightOnPress={handleSubmit}
           backgroundColor={ac.isDark ? "#1C1C1E" : "#F4F5F9"}
         />
@@ -106,7 +108,7 @@ const MomentBubble = ({ visible, timePoint, onSubmit, onDismiss }) => {
           <TextInput
             ref={inputRef}
             style={[s.textInput, { color: ac.text1 }]}
-            placeholder="此刻有什么浮现了…"
+            placeholder={t("schedule.moment.placeholder", "此刻有什么浮现了…")}
             placeholderTextColor={ac.isDark ? "#8E8E93" : "rgba(0,0,0,0.25)"}
             value={text}
             onChangeText={setText}

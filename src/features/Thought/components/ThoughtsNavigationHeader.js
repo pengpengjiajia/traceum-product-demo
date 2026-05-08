@@ -4,6 +4,7 @@ import DraggablePillRow from "@features/Warehouse/components/DraggablePillRow";
 import WarehouseHeader from "@features/Warehouse/components/WarehouseHeader";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import s from "../screens/ThoughtsScreen.styles";
 
@@ -47,6 +48,8 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
   pileLinkedPlans,
   onUnlinkPlan,
 }) {
+  const { t } = useLanguage();
+  const title = t("thoughts.title", "想法");
   const pileHeaderActionIsDone = currentPile && (isSelectionMode || isEditing);
   const rootActivePillId = selectionPath.length > 0 ? selectionPath[0] : activeDrawerTab;
 
@@ -54,7 +57,7 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
     <View>
       {!currentPile ? (
         <WarehouseHeader
-          title="想法"
+          title={title}
           page="thoughts"
           onSearch={onSearch}
           isEditing={isEditing || isSelectionMode}
@@ -91,7 +94,7 @@ const ThoughtsNavigationHeader = React.memo(function ThoughtsNavigationHeader({
               </Bounceable>
             ) : (
               <Text style={s.headerTitleRoot} numberOfLines={1}>
-                想法
+                {title}
               </Text>
             )}
           </View>

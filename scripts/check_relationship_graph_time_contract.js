@@ -71,6 +71,21 @@ assert(
   "GraphOverlay must pass the two-ended range into GraphTimeline.",
 );
 assert(
+  graphOverlay.includes("getGraphData, getGraphTimeRange") &&
+    graphOverlay.includes("fallbackGraphData") &&
+    graphOverlay.includes("await getGraphData()") &&
+    graphOverlay.includes("setFallbackGraphData(nextGraphData)") &&
+    graphOverlay.includes("fallbackGraphData || initialGraphData"),
+  "GraphOverlay must fetch graph data itself when the parent-provided graphData is still empty at open time.",
+);
+assert(
+  graphOverlay.includes("hasUserAdjustedRange") &&
+    graphOverlay.includes("setHasUserAdjustedRange(true)") &&
+    graphOverlay.includes("filteredNodes.length === 0") &&
+    graphOverlay.includes("return graphData"),
+  "GraphOverlay must avoid opening to a blank graph when default time filtering unexpectedly removes every original node.",
+);
+assert(
   graphOverlay.includes("COLLAPSED_TIMELINE_DASH_CENTER_OFFSET = 24") &&
     graphOverlay.includes(
       "CLOSE_BUTTON_TOP_OFFSET = COLLAPSED_TIMELINE_DASH_CENTER_OFFSET - GLASS_CONTROL.size / 2",
@@ -150,6 +165,65 @@ assert(
 assert(
   !graphData.includes("maxTime = Math.max(maxTime, Date.now())"),
   "getGraphTimeRange maxTime should be the latest valid graph timestamp, not wall-clock now.",
+);
+assert(
+  graphData.includes("COALESCE(type, 'thought') = 'thought'") &&
+    graphData.includes("type IN ('goal', 'project', 'habit')"),
+  "getGraphData must only emit visible thought/plan content nodes, excluding thought piles and non-graph plan containers.",
+);
+assert(
+  !graphData.includes("assignGraphClusterKeys") &&
+    !graphData.includes("SELECT id, parent_id, domain FROM categories") &&
+    !graphData.includes("COALESCE(type, 'thought') IN ('pile', 'board')"),
+  "getGraphData must not load hidden category/pile containers for invisible cluster layout metadata.",
+);
+assert(
+  !graphData.includes("mapStageNodes") &&
+    !graphData.includes("mapCategoryNodes") &&
+    !graphData.includes("categoryNodes") &&
+    !graphData.includes("stageNodes"),
+  "getGraphData must not add stage/category structure nodes to the visible graph node list.",
+);
+assert(
+  !graphData.includes("SELECT created_at FROM stages") &&
+    !graphData.includes("SELECT created_at FROM categories"),
+  "getGraphTimeRange must not let hidden stage/category structure timestamps define the graph time span.",
+);
+assert(
+  graphDataHelpers.includes("stageParentById") &&
+    graphDataHelpers.includes('relationKind: "plan_parent"'),
+  "graphData helpers must fold goal -> stage -> project into visible goal -> project links.",
+);
+assert(
+  !graphDataHelpers.includes("assignGraphClusterKeys") &&
+    !graphDataHelpers.includes("graph_cluster_key") &&
+    !graphDataHelpers.includes("resolveCategoryRoot") &&
+    !graphDataHelpers.includes("resolveThoughtClusterKey") &&
+    !graphDataHelpers.includes("resolveItemClusterKey"),
+  "graphData helpers must not assign invisible cluster keys for item/thought layout grouping.",
+);
+[
+  'relationKind: "stage_parent"',
+  'relationKind: "stage_project"',
+  'relationKind: "category_parent"',
+  'relationKind: "item_category"',
+  'type: "stage"',
+  'type: "category"',
+].forEach((hiddenNodeSnippet) => {
+  assert(
+    !graphDataHelpers.includes(hiddenNodeSnippet),
+    `graphData helpers must not emit hidden structure graph nodes or links: ${hiddenNodeSnippet}`,
+  );
+});
+assert(
+  relationshipGraphSkill.includes("结构容器节点不得进入图谱") &&
+    relationshipGraphSkill.includes("阶段只参与折叠") &&
+    relationshipGraphSkill.includes("不按隐藏容器聚类") &&
+    relationshipGraphSkill.includes("隐藏容器不做聚类牵引") &&
+    relationshipGraphSkill.includes("默认图谱不得被异步/时间过滤清空") &&
+    relationshipGraphSkill.includes("goal -> stage -> project") &&
+    relationshipGraphSkill.includes("goal -> project"),
+  "Relationship graph skill must document hidden structure nodes and folded stage relations.",
 );
 
 assert(

@@ -11,11 +11,21 @@ export function registerPlatformDialogHost(bridge) {
   };
 }
 
-function normalizePromptButtons(callbackOrButtons) {
+function getDialogLabels() {
+  return (
+    dialogHostBridge?.getLabels?.() || {
+      cancel: "取消",
+      confirm: "确定",
+      operation: "操作",
+    }
+  );
+}
+
+function normalizePromptButtons(callbackOrButtons, labels) {
   if (typeof callbackOrButtons === "function") {
     return [
-      { text: "取消", style: "cancel" },
-      { text: "确定", onPress: callbackOrButtons },
+      { text: labels.cancel, style: "cancel" },
+      { text: labels.confirm, onPress: callbackOrButtons },
     ];
   }
 
@@ -23,7 +33,7 @@ function normalizePromptButtons(callbackOrButtons) {
     return callbackOrButtons;
   }
 
-  return [{ text: "确定" }];
+  return [{ text: labels.confirm }];
 }
 
 export function getPromptSubmitButton(buttons = []) {
@@ -45,13 +55,15 @@ function normalizePromptRequest(
   defaultValue = "",
   keyboardType,
 ) {
+  const labels = getDialogLabels();
+
   return {
     title,
     message,
     type,
     defaultValue: defaultValue || "",
     keyboardType,
-    buttons: normalizePromptButtons(callbackOrButtons),
+    buttons: normalizePromptButtons(callbackOrButtons, labels),
   };
 }
 
@@ -90,10 +102,11 @@ export function prompt(
   }
 
   const confirmButton = getPromptSubmitButton(request.buttons) || request.buttons[0];
+  const labels = getDialogLabels();
   Alert.alert(request.title, request.message, [
-    { text: "取消", style: "cancel" },
+    { text: labels.cancel, style: "cancel" },
     {
-      text: confirmButton?.text || "确定",
+      text: confirmButton?.text || labels.confirm,
       style: confirmButton?.style,
       onPress: () => confirmButton?.onPress?.(request.defaultValue),
     },
@@ -122,5 +135,5 @@ export function showActionSheetWithOptions(options, callback) {
     onPress: () => callback?.(index),
   }));
 
-  Alert.alert(options.title || "操作", options.message, alertButtons);
+  Alert.alert(options.title || getDialogLabels().operation, options.message, alertButtons);
 }

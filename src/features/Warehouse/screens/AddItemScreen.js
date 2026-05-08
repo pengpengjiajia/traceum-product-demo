@@ -10,6 +10,7 @@ import GlassCard from "@shared/components/ui/GlassCard";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
 import AddItemScreenModals from "./AddItemScreenModals";
 import useAddItemScreenController from "../hooks/useAddItemScreenController";
 import { enableLayoutAnimationExperimental } from "@shared/platform/layoutAnimation";
@@ -22,6 +23,7 @@ const ENTITY_DETAIL_BOTTOM_CONTENT_GAP = 28;
 export default function AddItemScreen({ route, navigation }) {
   const { onSave, onDelete, item, categoryId } = route.params || {};
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
   const initialStatus = item?.status;
   const isStack = !!item?.isStack;
   const {
@@ -189,7 +191,7 @@ export default function AddItemScreen({ route, navigation }) {
                       <View style={styles.addStatusRow}>
                         <InlineCreateAction
                           onPress={() => setStatus("正在使用")}
-                          label="添加实体状态"
+                          label={t("warehouse.detail.addEntityStatus", "添加实体状态")}
                           icon="add-circle-outline"
                           color={COLORS.secondaryText}
                           style={styles.addStatusAction}
@@ -271,7 +273,9 @@ export default function AddItemScreen({ route, navigation }) {
               {/* 6. 删除按钮 — 仅编辑模式可见 */}
               {item && isBasicInfoEditing && (
                 <Bounceable style={styles.deleteButton} onPress={handleDelete}>
-                  <Text style={styles.deleteButtonText}>删除实体</Text>
+                  <Text style={styles.deleteButtonText}>
+                    {t("warehouse.detail.deleteEntity", "删除实体")}
+                  </Text>
                 </Bounceable>
               )}
               </View>

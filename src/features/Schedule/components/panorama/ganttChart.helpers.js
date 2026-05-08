@@ -37,9 +37,25 @@ const parseDate = (str) => {
 
 export const diffDays = (a, b) => Math.round((b - a) / 86400000);
 
-const buildPreviewRows = (actions, maxPreviewActions) => {
+const getDisplayStageTitle = (title, t) => {
+  if (!title) {
+    return t("planning.detail.unnamedStage", "未命名阶段");
+  }
+  if (title === "默认阶段") {
+    return t("planning.detail.defaultStage", "默认阶段");
+  }
+  return title;
+};
+
+const buildPreviewRows = (actions, maxPreviewActions, t) => {
   if (!actions || actions.length === 0) {
-    return [{ key: "empty", kind: "empty", title: "暂无行动，适合继续拆解" }];
+    return [
+      {
+        key: "empty",
+        kind: "empty",
+        title: t("planning.detail.noActionPreview", "暂无行动，适合继续拆解"),
+      },
+    ];
   }
 
   const rows = actions.slice(0, maxPreviewActions).map((action) => ({
@@ -53,7 +69,9 @@ const buildPreviewRows = (actions, maxPreviewActions) => {
     rows.push({
       key: `more-${hiddenCount}`,
       kind: "more",
-      title: `+${hiddenCount} 个行动`,
+      title: t("planning.detail.moreActions", "+{{count}} 个行动", {
+        count: hiddenCount,
+      }),
     });
   }
 
@@ -65,7 +83,12 @@ const boxHeight = (previewRows, config = GANTT_LAYOUT) =>
   config.projectTitleHeight +
   previewRows.length * config.actionRowHeight;
 
-export const buildBlocks = (goalGroups, getActiveActions, config = GANTT_LAYOUT) => {
+export const buildBlocks = (
+  goalGroups,
+  getActiveActions,
+  config = GANTT_LAYOUT,
+  t = (key, fallback) => fallback || key,
+) => {
   const blocks = [];
 
   goalGroups.forEach(({ goal, color, stages, looseChildren }) => {
@@ -75,7 +98,7 @@ export const buildBlocks = (goalGroups, getActiveActions, config = GANTT_LAYOUT)
       stage.projects.forEach((project) => {
         projects.push({
           ...project,
-          stageTitle: stage.title || "未命名阶段",
+          stageTitle: getDisplayStageTitle(stage.title, t),
         });
       });
     });
@@ -85,7 +108,7 @@ export const buildBlocks = (goalGroups, getActiveActions, config = GANTT_LAYOUT)
       .forEach((child) => {
         projects.push({
           ...child.item,
-          stageTitle: "未分阶段",
+          stageTitle: t("planning.ungroupedStage", "未分阶段"),
         });
       });
 
@@ -110,7 +133,7 @@ export const buildBlocks = (goalGroups, getActiveActions, config = GANTT_LAYOUT)
 
     projects.forEach((project) => {
       const actions = getActiveActions ? getActiveActions(project.id) : [];
-      const previewRows = buildPreviewRows(actions, config.maxPreviewActions);
+      const previewRows = buildPreviewRows(actions, config.maxPreviewActions, t);
 
       blocks.push({
         key: `project-${project.id}`,

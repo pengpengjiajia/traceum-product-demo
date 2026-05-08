@@ -28,6 +28,8 @@ import BottomSheet from "@shared/components/ui/BottomSheet";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
+import { getNodeTypeLabel } from "@shared/i18n/domainLabels";
 import { getTodayDate } from "@shared/utils/date";
 import {
   MENTION_SEARCH_DEBOUNCE_MS,
@@ -42,11 +44,11 @@ const PANORAMA_NODE_TYPES = new Set(["thought", "item", "goal", "project"]);
 const FINAL_PLAN_STATUSES = new Set(["done", "farewell"]);
 
 const TYPE_CONFIG = {
-  thought: { label: "想法" },
-  item: { label: "实体" },
-  goal: { label: "目标" },
-  project: { label: "项目" },
-  habit: { label: "行动" },
+  thought: { fallback: "想法" },
+  item: { fallback: "实体" },
+  goal: { fallback: "目标" },
+  project: { fallback: "项目" },
+  habit: { fallback: "行动" },
 };
 
 const getNodeType = (item) => {
@@ -113,6 +115,7 @@ const ImportCardModal = ({
   const searchSeqRef = useRef(0);
   const searchTimerRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const existingCardIdsKey = existingCardIds.map((id) => String(id)).join("|");
   const existingCardIdSet = useMemo(
     () => new Set(existingCardIdsKey ? existingCardIdsKey.split("|") : []),
@@ -240,15 +243,19 @@ const ImportCardModal = ({
         onClose();
       } catch (e) {
         console.error("ImportCardModal handleSelect error:", e);
-        Alert.alert("导入失败", "卡片暂时无法导入白板，请稍后再试。");
+        Alert.alert(
+          t("whiteboard.import.failedTitle", "导入失败"),
+          t("whiteboard.import.failedMessage", "卡片暂时无法导入白板，请稍后再试。"),
+        );
       }
     },
-    [boardId, boardType, onImported, onClose],
+    [boardId, boardType, onImported, onClose, t],
   );
 
   const getItemInfo = useCallback(
     (item) => {
       const nodeType = getNodeType(item);
+      const typeLabel = getNodeTypeLabel(nodeType, t) || TYPE_CONFIG[nodeType]?.fallback || "";
       switch (nodeType) {
         case "thought": {
           const preview = item.content
@@ -258,33 +265,33 @@ const ImportCardModal = ({
                 .trim()
                 .slice(0, 50)
             : "";
-          return { title: item.title || "无题", preview };
+          return { title: item.title || t("common.untitled", "无题"), preview };
         }
         case "item":
           return {
-            title: item.title || "无名实体",
-            preview: item.subtitle || item.status || TYPE_CONFIG.item.label,
+            title: item.title || t("whiteboard.import.unnamedEntity", "无名实体"),
+            preview: item.subtitle || item.status || typeLabel,
           };
         case "goal":
           return {
-            title: item.title || "未命名目标",
-            preview: item.status === "done" ? "已完成" : TYPE_CONFIG.goal.label,
+            title: item.title || t("whiteboard.import.unnamedGoal", "未命名目标"),
+            preview: item.status === "done" ? t("common.done", "已完成") : typeLabel,
           };
         case "project":
           return {
-            title: item.title || "未命名项目",
-            preview: item.status === "done" ? "已完成" : TYPE_CONFIG.project.label,
+            title: item.title || t("whiteboard.import.unnamedProject", "未命名项目"),
+            preview: item.status === "done" ? t("common.done", "已完成") : typeLabel,
           };
         case "habit":
           return {
-            title: item.title || "未命名行动",
-            preview: item.status === "done" ? "已完成" : TYPE_CONFIG.habit.label,
+            title: item.title || t("whiteboard.import.unnamedAction", "未命名行动"),
+            preview: item.status === "done" ? t("common.done", "已完成") : typeLabel,
           };
         default:
           return { title: item.title || "", preview: "" };
       }
     },
-    [],
+    [t],
   );
 
   const hasQuery = query.trim().length > 0;
@@ -299,7 +306,9 @@ const ImportCardModal = ({
       <View style={[styles.sheetBody, { height: sheetBodyHeight }]}>
         {/* 标题栏 */}
         <View style={styles.header}>
-          <Text style={[styles.headerTitle, { color: ac.text1 }]}>导入卡片</Text>
+          <Text style={[styles.headerTitle, { color: ac.text1 }]}>
+            {t("whiteboard.import.title", "导入卡片")}
+          </Text>
           <ToolbarIconButton onPress={onClose} icon="close" color={ac.text3} />
         </View>
 
@@ -342,7 +351,9 @@ const ImportCardModal = ({
           maxToRenderPerBatch={5}
           ListEmptyComponent={
             hasQuery ? (
-              <Text style={styles.empty}>没有找到匹配的内容</Text>
+              <Text style={styles.empty}>
+                {t("whiteboard.import.empty", "没有找到匹配的内容")}
+              </Text>
             ) : null
           }
           renderItem={({ item }) => {

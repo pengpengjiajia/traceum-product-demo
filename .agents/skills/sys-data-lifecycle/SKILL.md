@@ -1,6 +1,6 @@
 ---
 name: sys-data-lifecycle
-description: 减熵 App 数据流转与生命周期原则 — 涉及删除、沉淀、查询过滤时必须自动遵守的铁律
+description: Traceum 数据流转与生命周期原则 — 涉及删除、沉淀、查询过滤时必须自动遵守的铁律
 depends: ["sys-naming-and-data"]
 ---
 

@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 
 /**
  * HabitLogsSection
@@ -17,6 +18,7 @@ export default function HabitLogsSection({
   setExpandedHabit,
 }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const colors = theme.colors;
 
   if (!habitDetails || habitDetails.length === 0) return null;
@@ -45,9 +47,13 @@ export default function HabitLogsSection({
         style={styles.headerRow}
       >
         <View style={styles.headerTextWrap}>
-          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>行动记录</Text>
+          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>
+            {t("warehouse.detail.actionLogs", "行动记录")}
+          </Text>
           <Text style={[styles.headerMeta, { color: quietText }]}>
-            {habitDetails.length} 个关联行动
+            {t("warehouse.detail.linkedActionsCount", "{{count}} 个关联行动", {
+              count: habitDetails.length,
+            })}
             {habitDetails.reduce((acc, habit) => {
               const suffix = habit.totalValue > 0 ? ` · ${habit.totalValue}${habit.unit}` : "";
               return acc + suffix;
@@ -86,8 +92,15 @@ export default function HabitLogsSection({
                       {habit.habitTitle}
                     </Text>
                     <Text style={[styles.summaryMeta, { color: quietText }]}>
-                      共 {habit.totalCount} 次
-                      {habit.totalValue > 0 ? ` · 累计 ${habit.totalValue} ${habit.unit}` : ""}
+                      {t("warehouse.detail.totalCount", "共 {{count}} 次", {
+                        count: habit.totalCount,
+                      })}
+                      {habit.totalValue > 0
+                        ? ` · ${t("warehouse.detail.totalAccumulated", "累计 {{value}} {{unit}}", {
+                            value: habit.totalValue,
+                            unit: habit.unit,
+                          })}`
+                        : ""}
                     </Text>
                   </View>
 
@@ -142,7 +155,7 @@ export default function HabitLogsSection({
 
                     {habit.logs.length > 30 && (
                       <Text style={[styles.overflowHint, { color: quietText }]}>
-                        仅显示最近 30 条记录
+                        {t("warehouse.detail.recentLogsOnly", "仅显示最近 30 条记录")}
                       </Text>
                     )}
                   </View>

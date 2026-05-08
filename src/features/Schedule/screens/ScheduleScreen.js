@@ -30,6 +30,7 @@ import usePlanCreator from "../hooks/usePlanCreator";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
+import { useLanguage } from "@shared/i18n";
 
 const isLocalDateString = (value) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -53,6 +54,7 @@ export default function ScheduleScreen({ navigation, route }) {
   const COLORS = theme.colors;
   const ac = useAdaptiveColors("schedule");
   const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
 
   const [searchVisible, setSearchVisible] = useState(false);
   const pendingTimersRef = useRef([]); // P0: 收集所有 setTimeout id，unmount 时统一清理
@@ -224,25 +226,32 @@ export default function ScheduleScreen({ navigation, route }) {
     loadPlans,
     upgradeSourceHabit,
     setUpgradeSourceHabit,
+    t,
   });
 
   const handleEventTimeUpdate = async (action, newStart, newEnd) => {
     const isRepeatingAction = ["daily", "weekly", "interval"].includes(action?.frequency_type);
     if (isRepeatingAction) {
       Alert.alert(
-        "修改周期性行动时间",
-        "这是一个周期性行动，是否将新的时间应用到所有日期的此行动？",
+        t("planning.detail.repeatActionTimeTitle", "修改周期性行动时间"),
+        t(
+          "planning.detail.repeatActionTimeMessage",
+          "这是一个周期性行动，是否将新的时间应用到所有日期的此行动？",
+        ),
         [
-          { text: "取消修改", style: "cancel" },
+          { text: t("planning.detail.cancelTimeChange", "取消修改"), style: "cancel" },
           {
-            text: "仅修改今日",
+            text: t("planning.detail.editTodayOnly", "仅修改今日"),
             onPress: () => {
               Alert.alert(
-                "提示",
-                "当前版本暂不支持单独修改某一天的时间，修改将应用到所有关联行动。",
+                t("common.notice", "提示"),
+                t(
+                  "planning.detail.singleDateEditUnsupported",
+                  "当前版本暂不支持单独修改某一天的时间，修改将应用到所有关联行动。",
+                ),
                 [
                   {
-                    text: "我知道了",
+                    text: t("planning.detail.gotIt", "我知道了"),
                     onPress: async () => {
                       await updatePlanSchedule(action.id, {
                         start_time: newStart,
@@ -256,7 +265,7 @@ export default function ScheduleScreen({ navigation, route }) {
             },
           },
           {
-            text: "应用到全部",
+            text: t("planning.detail.applyToAll", "应用到全部"),
             onPress: async () => {
               await updatePlanSchedule(action.id, {
                 start_time: newStart,
@@ -280,17 +289,21 @@ export default function ScheduleScreen({ navigation, route }) {
   const handleAddStandaloneProject = () => {
     // Delay to let any previous Alert dismiss first (iOS drops back-to-back alerts)
     setTimeout(() => {
-      prompt("新建项目", "输入项目名称", async (text) => {
-        if (text && text.trim()) {
-          const projectId = await addProject(null, text.trim(), null); // No Goal, No Stage
-          await loadPlans(); // Reload all plans
-          const createdProject = await getPlanById(projectId);
-          navigation.navigate("SchedulePlanDetail", {
-            detailType: "project",
-            plan: createdProject || { id: projectId, title: text.trim(), type: "project" },
-          });
-        }
-      });
+      prompt(
+        t("planning.create.addProjectTitle", "新建项目"),
+        t("planning.detail.enterProjectName", "输入项目名称"),
+        async (text) => {
+          if (text && text.trim()) {
+            const projectId = await addProject(null, text.trim(), null); // No Goal, No Stage
+            await loadPlans(); // Reload all plans
+            const createdProject = await getPlanById(projectId);
+            navigation.navigate("SchedulePlanDetail", {
+              detailType: "project",
+              plan: createdProject || { id: projectId, title: text.trim(), type: "project" },
+            });
+          }
+        },
+      );
     }, 500);
   };
 
@@ -301,7 +314,7 @@ export default function ScheduleScreen({ navigation, route }) {
     // --- 实体关联：记录使用日志 ---
     const linkedItems = await getHabitLinkedItems(planId);
     if (linkedItems.length > 0) {
-      const title = plan ? plan.title : "未知任务";
+      const title = plan ? plan.title : t("planning.detail.unknownTask", "未知任务");
       const valueStr = value && unit ? ` ${value}${unit}` : "";
       for (const item of linkedItems) {
         await addItemLog(item.id, "use", planId, `${title}${valueStr}`, date);
@@ -313,31 +326,35 @@ export default function ScheduleScreen({ navigation, route }) {
   const handleAddVision = () => {
     // Delay to let any previous Alert dismiss first (iOS drops back-to-back alerts)
     setTimeout(() => {
-      prompt("新建长期目标", "输入目标名称", async (text) => {
-        if (text && text.trim()) {
-          const newPlan = await insertPlan(
-            "goal",
-            text.trim(),
-            "", // content
-            getTodayDate(), // startDate today
-            null, // endDate
-            null, // parentId
-            0, // targetValue
-            "pure", // colorType default
-            null, // unitTemplate
-            null, // freqType
-            null, // freqValue
-          );
-          await loadPlans();
+      prompt(
+        t("planning.create.addGoalTitle", "新建长期目标"),
+        t("planning.create.addGoalMessage", "输入目标名称："),
+        async (text) => {
+          if (text && text.trim()) {
+            const newPlan = await insertPlan(
+              "goal",
+              text.trim(),
+              "", // content
+              getTodayDate(), // startDate today
+              null, // endDate
+              null, // parentId
+              0, // targetValue
+              "pure", // colorType default
+              null, // unitTemplate
+              null, // freqType
+              null, // freqValue
+            );
+            await loadPlans();
 
-          if (newPlan) {
-            navigation.navigate("SchedulePlanDetail", {
-              detailType: "goal",
-              plan: newPlan,
-            });
+            if (newPlan) {
+              navigation.navigate("SchedulePlanDetail", {
+                detailType: "goal",
+                plan: newPlan,
+              });
+            }
           }
-        }
-      });
+        },
+      );
     }, 500);
   };
 

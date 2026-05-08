@@ -28,6 +28,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { useScheduleData } from "@features/Schedule/hooks/useScheduleData";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import useThoughtsScreenActions from "../hooks/useThoughtsScreenActions";
@@ -43,6 +44,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
   const COLORS = theme.colors;
   const ac = useAdaptiveColors("thoughts");
+  const { t } = useLanguage();
   const tabBarVis = useTabBarVisibility();
   const currentPile = route.params?.pile;
   const [isMoveMode, setIsMoveMode] = useState(false);
@@ -506,7 +508,10 @@ export default function ThoughtsScreen({ navigation, route }) {
             }
           } catch (e) {
             console.error("[ThoughtsScreen] link plan failed:", e);
-            Alert.alert("关联失败", "想法堆关联规划失败，请稍后重试。");
+            Alert.alert(
+              t("thoughts.piles.linkFailedTitle", "关联失败"),
+              t("thoughts.piles.linkFailedMessage", "想法堆关联规划失败，请稍后重试。"),
+            );
           }
         }}
       />

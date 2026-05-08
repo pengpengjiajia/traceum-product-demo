@@ -9,6 +9,12 @@ import { View, Text, Image, Animated, Easing } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import Bounceable from "@shared/components/ui/Bounceable";
+import {
+  formatItemCount,
+  formatIterationCount,
+  formatReferenceCount,
+} from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { formatLocalDate } from "@shared/utils/date";
 import styles from "./ThoughtCard.styles";
@@ -74,6 +80,7 @@ function ThoughtCard({
   enterAnimIndex, // number | undefined — 入场交错索引
   openFromPosition,
 }) {
+  const { t } = useLanguage();
   // 想法堆内子卡片入场：有 pilePosition 时从源堆飞到最终卡位。
   const shouldAnimate = enterAnimIndex != null;
   const shouldFlyFromPile = shouldAnimate && isValidPilePosition(openFromPosition);
@@ -393,7 +400,7 @@ function ThoughtCard({
                       fontVariant: ["tabular-nums"],
                     }}
                   >
-                    {count} 项
+                    {formatItemCount(t, count)}
                   </Text>
                 )}
               </View>
@@ -473,7 +480,7 @@ function ThoughtCard({
                 },
               ]}
             >
-              {item.title || "无题"}
+              {item.title || t("common.untitled", "无题")}
             </Text>
             {item.is_pinned === 1 && <ThoughtPinMarker style={styles.pinInline} />}
           </View>
@@ -511,13 +518,17 @@ function ThoughtCard({
               {item.backlink_count > 0 && (
                 <View style={styles.backlinkBadge}>
                   <Text style={styles.badgeEmoji}>🔗</Text>
-                  <Text style={styles.backlinkText}>被引用 {item.backlink_count} 次</Text>
+                  <Text style={styles.backlinkText}>
+                    {formatReferenceCount(t, item.backlink_count)}
+                  </Text>
                 </View>
               )}
               {item.log_count > 0 && (
                 <View style={styles.iterBadge}>
                   <Text style={styles.badgeEmoji}>📝</Text>
-                  <Text style={styles.iterText}>迭代 {item.log_count} 次</Text>
+                  <Text style={styles.iterText}>
+                    {formatIterationCount(t, item.log_count)}
+                  </Text>
                 </View>
               )}
             </View>

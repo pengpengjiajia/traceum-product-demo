@@ -10,11 +10,14 @@ import { View, Text, TextInput, Alert, StyleSheet } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
+import { getWarehouseDetailLabel } from "../utils/displayLabels";
 
 const CustomFieldBlock = React.memo(
   ({ field, presetTags, onUpdate, onDelete, onDeleteTag, isEditing }) => {
     const { theme } = useTheme();
+    const { t } = useLanguage();
     const colors = theme.colors;
 
     const visibleTags = React.useMemo(() => {
@@ -24,6 +27,9 @@ const CustomFieldBlock = React.memo(
       });
       return tags;
     }, [presetTags, field.tags]);
+
+    const displayTitle = getWarehouseDetailLabel(field.title, t);
+    const displayTag = (tag) => getWarehouseDetailLabel(tag, t);
 
     const handleToggleTag = (tag) => {
       const isSelected = field.tags.includes(tag);
@@ -35,12 +41,12 @@ const CustomFieldBlock = React.memo(
 
     const handleAddCustomTag = () => {
       prompt(
-        "新建标签",
-        "请输入标签名称",
+        t("warehouse.detail.newTag", "新建标签"),
+        t("warehouse.detail.enterTagName", "请输入标签名称"),
         [
-          { text: "取消", style: "cancel" },
+          { text: t("common.cancel", "取消"), style: "cancel" },
           {
-            text: "添加",
+            text: t("warehouse.detail.addTag", "添加"),
             onPress: (text) => {
               const newTag = text?.trim();
               if (!newTag) return;
@@ -54,10 +60,16 @@ const CustomFieldBlock = React.memo(
     };
 
     const handleDelete = () => {
-      Alert.alert("删除区块", `确定要删除"${field.title}"吗？`, [
-        { text: "取消", style: "cancel" },
-        { text: "删除", style: "destructive", onPress: onDelete },
-      ]);
+      Alert.alert(
+        t("warehouse.detail.deleteBlock", "删除区块"),
+        t("warehouse.detail.deleteBlockConfirm", "确定要删除\"{{title}}\"吗？", {
+          title: displayTitle,
+        }),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          { text: t("common.delete", "删除"), style: "destructive", onPress: onDelete },
+        ],
+      );
     };
 
     const tagBorder = theme.dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.06)";
@@ -69,7 +81,7 @@ const CustomFieldBlock = React.memo(
     return (
       <View style={styles.container}>
         <View style={styles.headerRow}>
-          <Text style={[styles.title, { color: quietText }]}>{field.title}</Text>
+          <Text style={[styles.title, { color: quietText }]}>{displayTitle}</Text>
           <View style={styles.headerActions}>
             {isEditing && (
               <InlineIconButton
@@ -102,16 +114,22 @@ const CustomFieldBlock = React.memo(
                 onPress={() => handleToggleTag(tag)}
                 onLongPress={() => {
                   if (!isEditing) return;
-                  Alert.alert("删除标签", `确定要删除标签"${tag}"吗？`, [
-                    { text: "取消", style: "cancel" },
-                    {
-                      text: "删除",
-                      style: "destructive",
-                      onPress: () => {
-                        if (onDeleteTag) onDeleteTag(tag);
+                  Alert.alert(
+                    t("warehouse.detail.deleteTag", "删除标签"),
+                    t("warehouse.detail.deleteTagConfirm", "确定要删除标签\"{{tag}}\"吗？", {
+                      tag: displayTag(tag),
+                    }),
+                    [
+                      { text: t("common.cancel", "取消"), style: "cancel" },
+                      {
+                        text: t("common.delete", "删除"),
+                        style: "destructive",
+                        onPress: () => {
+                          if (onDeleteTag) onDeleteTag(tag);
+                        },
                       },
-                    },
-                  ]);
+                    ],
+                  );
                 }}
               >
                 <Text
@@ -121,7 +139,7 @@ const CustomFieldBlock = React.memo(
                     isSelected && styles.tagTextSelected,
                   ]}
                 >
-                  {tag}
+                  {displayTag(tag)}
                 </Text>
               </Bounceable>
             );
@@ -140,7 +158,7 @@ const CustomFieldBlock = React.memo(
               onPress={handleAddCustomTag}
             >
               <Text style={[styles.tagText, styles.addTagText, { color: addTagBorder }]}>
-                + 添加
+                + {t("warehouse.detail.addTag", "添加")}
               </Text>
             </Bounceable>
           )}
@@ -154,7 +172,7 @@ const CustomFieldBlock = React.memo(
               backgroundColor: inputBackground,
             },
           ]}
-          placeholder="补充更多想法..."
+          placeholder={t("warehouse.detail.moreThoughtsPlaceholder", "补充更多想法...")}
           placeholderTextColor={`${quietText}80`}
           value={field.content}
           onChangeText={(text) => onUpdate({ ...field, content: text })}

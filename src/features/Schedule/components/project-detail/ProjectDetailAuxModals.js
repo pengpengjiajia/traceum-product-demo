@@ -2,9 +2,11 @@ import React from "react";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
+import { useLanguage } from "@shared/i18n";
 import { ensureSingleStageForGoal, updateProjectStage } from "@shared/database";
 
 const ProjectDetailAuxModals = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     project,
     onUpdate,
@@ -35,7 +37,7 @@ const ProjectDetailAuxModals = ({ detail }) => {
         onClose={() => setIsEditingStartDate(false)}
         onDateSelect={handleSaveStartDate}
         selectedDate={localStartDate}
-        title="选择开始日期"
+        title={t("planning.detail.selectStartDate", "选择开始日期")}
       />
 
       <CustomCalendarModal
@@ -43,7 +45,7 @@ const ProjectDetailAuxModals = ({ detail }) => {
         onClose={() => setIsEditingEndDate(false)}
         onDateSelect={handleSaveEndDate}
         selectedDate={localEndDate}
-        title="选择结束日期"
+        title={t("planning.detail.selectEndDate", "选择结束日期")}
       />
 
       <ContextPicker

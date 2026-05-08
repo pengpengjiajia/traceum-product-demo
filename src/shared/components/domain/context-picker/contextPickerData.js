@@ -4,6 +4,7 @@ import {
   getAllPlans,
   getAllStages,
 } from "@shared/database";
+import { getTodayDate } from "@shared/utils/date";
 
 const EMPTY_DATA = {
   visions: [],
@@ -25,6 +26,27 @@ const isArchivedPlan = (plan) => plan.status === "archived";
 const isFarewellPlan = (plan) => plan.status === "farewell";
 const isCompletedPlan = (plan) => plan.status === "done" || isFarewellPlan(plan);
 
+const normalizePlanDate = (value) => {
+  if (!value) return null;
+  if (value instanceof Date) {
+    const year = String(value.getFullYear());
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/[./]/g, "-").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) ? normalized : null;
+};
+
+const isExpiredPlanForContextPicker = (plan, type, today = getTodayDate()) => {
+  if (plan?.type !== type) return false;
+  const endDate = normalizePlanDate(plan.end_date);
+  return Boolean(endDate && today && endDate < today);
+};
+
 const getSelectablePlans = async (targetType) => {
   const allPlans = await getAllPlans();
 
@@ -33,7 +55,25 @@ const getSelectablePlans = async (targetType) => {
     targetType === "project" ||
     targetType === "link_action"
   ) {
-    return allPlans.filter((plan) => !isArchivedPlan(plan) && !isFarewellPlan(plan));
+    const selectablePlans = allPlans.filter(
+      (plan) => !isArchivedPlan(plan) && !isFarewellPlan(plan),
+    );
+
+    if (targetType === "action") {
+      const today = getTodayDate();
+      return selectablePlans.filter(
+        (plan) => !isExpiredPlanForContextPicker(plan, "project", today),
+      );
+    }
+
+    if (targetType === "link_action") {
+      const today = getTodayDate();
+      return selectablePlans.filter(
+        (plan) => !isExpiredPlanForContextPicker(plan, "habit", today),
+      );
+    }
+
+    return selectablePlans;
   }
 
   return allPlans.filter((plan) => !isArchivedPlan(plan) && !isCompletedPlan(plan));

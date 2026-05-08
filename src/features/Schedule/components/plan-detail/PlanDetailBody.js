@@ -7,6 +7,8 @@ import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import HabitItem from "@shared/components/domain/HabitItem";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
+import { useLanguage } from "@shared/i18n";
+import { formatCompletedActionCount } from "@shared/i18n/domainLabels";
 import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import ScheduleThoughtPreviewCard from "../ScheduleThoughtPreviewCard";
@@ -40,7 +42,10 @@ const PlanDetailBody = ({
   onUpgradeHabit,
   onCheckInHabit,
   onHabitPress,
-}) => (
+}) => {
+  const { t } = useLanguage();
+
+  return (
     <ScheduleCenteredDetailCard
       cardStyle={[styles.card, { borderColor: ac.cardBorder }]}
       contentContainerStyle={styles.cardScrollContent}
@@ -66,7 +71,11 @@ const PlanDetailBody = ({
         icon="flag-outline"
         iconSize={13}
         iconColor={currentGoal ? ac.text2 : ac.text1}
-        title={currentGoal ? currentGoal.title : "关联长期目标 (独立项目)"}
+        title={
+          currentGoal
+            ? currentGoal.title
+            : t("planning.detail.linkedGoalStandalone", "关联长期目标 (独立项目)")
+        }
         titleStyle={[styles.goalLinkText, { color: currentGoal ? ac.text2 : ac.text1 }]}
         chevronColor={ac.text3}
         chevronSize={12}
@@ -97,14 +106,16 @@ const PlanDetailBody = ({
 
       <View>
         <View style={styles.progressHeader}>
-          <Text style={styles.progressLabel}>当前进度</Text>
+          <Text style={styles.progressLabel}>
+            {t("planning.detail.currentProgress", "当前进度")}
+          </Text>
           <Text style={styles.progressValue}>{progressPercent}%</Text>
         </View>
         <View style={styles.progressBarBg}>
           <View style={[styles.progressBarFill, { width: `${progressPercent}%` }]} />
         </View>
         <Text style={styles.progressMeta}>
-          {checkedHabits}/{activeHabits} 个行动已完成
+          {formatCompletedActionCount(t, checkedHabits, activeHabits)}
         </Text>
       </View>
 
@@ -115,7 +126,10 @@ const PlanDetailBody = ({
         iconSize={18}
         iconColor={ac.text2}
         iconStyle={styles.sectionHeaderIcon}
-        title={`关联行动 (${checkedHabits}/${activeHabits})`}
+        title={t("planning.detail.linkedActionsProgress", "关联行动 ({{completed}}/{{total}})", {
+          completed: checkedHabits,
+          total: activeHabits,
+        })}
         titleStyle={[styles.planSectionTitle, { marginLeft: 0 }]}
         style={styles.planSectionHeader}
         right={
@@ -132,8 +146,8 @@ const PlanDetailBody = ({
 
       {visibleHabits.length === 0 && archivedHabits.length === 0 ? (
         <EmptyStateBlock
-          title="暂无日常行动"
-          hint="好的过程决定好的结果"
+          title={t("planning.detail.noDailyActions", "暂无日常行动")}
+          hint={t("planning.detail.goodProcessHint", "好的过程决定好的结果")}
           style={[styles.emptyState, { paddingHorizontal: 0 }]}
           titleStyle={[styles.emptyText, { marginTop: 0 }]}
           hintStyle={styles.emptySubText}
@@ -154,7 +168,9 @@ const PlanDetailBody = ({
         <View style={styles.archivedSection}>
           <DisclosureRow
             onPress={onToggleHistory}
-            title={`已完结 (${archivedHabits.length})`}
+            title={t("planning.detail.archivedWithCount", "已完结 ({{count}})", {
+              count: archivedHabits.length,
+            })}
             titleStyle={styles.archivedTitle}
             expanded={isHistoryVisible}
             chevronColor={ac.text3}
@@ -192,5 +208,6 @@ const PlanDetailBody = ({
       )}
     </ScheduleCenteredDetailCard>
   );
+};
 
 export default React.memo(PlanDetailBody);

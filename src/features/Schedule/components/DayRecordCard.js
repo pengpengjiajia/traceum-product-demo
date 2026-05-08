@@ -26,6 +26,7 @@ import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
 import useMentionActions from "@engines/thought-template/useMentionActions";
 import { hasMeaningfulMarkdownContent } from "@shared/database";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
+import { useLanguage } from "@shared/i18n";
 import {
   screenKeyboardAvoidBehavior,
 } from "@shared/platform/platformCapabilities";
@@ -45,6 +46,7 @@ const DayRecordCard = ({
   ac,
 }) => {
   const navigation = useNavigation();
+  const { t } = useLanguage();
   const [mentionState, setMentionState] = useState(null);
   const {
     localContent,
@@ -269,7 +271,7 @@ const DayRecordCard = ({
             onMentionStateChange={setMentionState}
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
-            placeholder="此刻想记点什么…"
+            placeholder={t("schedule.dayRecord.placeholder", "此刻想记点什么…")}
             autoFocus={isDiaryEditing}
             onFocus={handleEditorFocus}
           />

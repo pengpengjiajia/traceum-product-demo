@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, Dimensions } from "react-native";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const { width: screenWidth } = Dimensions.get("window");
 export const SCREEN_WIDTH = screenWidth;
@@ -51,10 +52,16 @@ export const FAB_ICON_SIZE = HOME_LAYOUT.fab.iconSize;
 
 export const KEY_EXTRACTOR = (item) => item.id;
 
-export const EmptyList = React.memo(() => (
-  <View style={EMPTY_LIST_STYLE}>
-    <Text style={{ color: "#999", fontSize: 15 }}>没有符合条件的实体</Text>
-  </View>
-));
+export const EmptyList = React.memo(() => {
+  const { t } = useLanguage();
+
+  return (
+    <View style={EMPTY_LIST_STYLE}>
+      <Text style={{ color: "#999", fontSize: 15 }}>
+        {t("warehouse.detail.noMatchingEntities", "没有符合条件的实体")}
+      </Text>
+    </View>
+  );
+});
 
 EmptyList.displayName = "EmptyList";

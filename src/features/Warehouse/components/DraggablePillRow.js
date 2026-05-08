@@ -32,6 +32,7 @@ import * as Haptics from "expo-haptics";
 import { Ionicons } from "@expo/vector-icons";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import DraggablePill from "./DraggablePill";
 import {
   findClosestDropIndex,
@@ -59,6 +60,7 @@ const DraggablePillRow = React.memo(function DraggablePillRow({
   page,
   style,
 }) {
+  const { t } = useLanguage();
   const ac = useAdaptiveColors(page || undefined);
   const isDark = ac.isDark;
   // ─── Layout tracking ───
@@ -249,14 +251,22 @@ const DraggablePillRow = React.memo(function DraggablePillRow({
     (pill) => {
       const message =
         page === "warehouse"
-          ? `删除「${pill.label}」会删除该标题及子标题，下面的实体会进入回收站。`
-          : `删除「${pill.label}」会删除该标题及子标题，下面的内容会按当前页面规则处理。`;
-      Alert.alert("确认删除", message, [
-        { text: "取消", style: "cancel" },
-        { text: "删除", style: "destructive", onPress: () => onDelete?.(pill.id) },
+          ? t(
+              "warehouse.detail.deleteCategoryWarehouseMessage",
+              "删除「{{name}}」会删除该标题及子标题，下面的实体会进入回收站。",
+              { name: pill.label },
+            )
+          : t(
+              "warehouse.detail.deleteCategoryGenericMessage",
+              "删除「{{name}}」会删除该标题及子标题，下面的内容会按当前页面规则处理。",
+              { name: pill.label },
+            );
+      Alert.alert(t("warehouse.detail.confirmDeleteTitle", "确认删除"), message, [
+        { text: t("common.cancel", "取消"), style: "cancel" },
+        { text: t("common.delete", "删除"), style: "destructive", onPress: () => onDelete?.(pill.id) },
       ]);
     },
-    [onDelete, page],
+    [onDelete, page, t],
   );
 
   // ─── LayoutAnimation 过渡（位置平移，非翻转/淡入淡出） ───

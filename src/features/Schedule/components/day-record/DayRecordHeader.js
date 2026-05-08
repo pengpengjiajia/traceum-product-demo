@@ -2,6 +2,7 @@ import React from "react";
 import { View, Text } from "react-native";
 
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
 
 import s from "./dayRecordStyles";
 
@@ -10,11 +11,13 @@ const DayRecordHeader = React.memo(function DayRecordHeader({
   onCommit,
   ac,
 }) {
+  const { t } = useLanguage();
+
   return (
     <View style={s.header}>
       <View style={s.tabRow}>
         <Text style={[s.tabText, { color: ac?.text1 || "#1C1C1E" }]}>
-          日记
+          {t("schedule.dayRecord.title", "日记")}
         </Text>
       </View>
       <ToolbarIconButton

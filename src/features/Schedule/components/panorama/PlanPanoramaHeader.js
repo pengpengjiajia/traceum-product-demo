@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Animated, View, Text } from "react-native";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const SCOPE_ALL = "all";
 
@@ -9,7 +10,7 @@ export default function PlanPanoramaHeader({
   ac,
   topInset = 0,
   onBack,
-  title = "规划全景",
+  title,
   scope,
   scopeTransition,
   onToggleScope,
@@ -17,7 +18,9 @@ export default function PlanPanoramaHeader({
   hideScopeToggle = false,
   hidePlanningBoard = false,
 }) {
+  const { t } = useLanguage();
   const isAllScope = scope === SCOPE_ALL;
+  const displayTitle = title ?? t("planning.panoramaTitle", "规划全景");
   const scopeToggleAnimatedStyle = useMemo(() => {
     if (!scopeTransition) {
       return null;
@@ -50,7 +53,7 @@ export default function PlanPanoramaHeader({
           style={styles.viewToggle}
         />
 
-        <Text style={styles.navTitle}>{title}</Text>
+        <Text style={styles.navTitle}>{displayTitle}</Text>
 
         <View style={styles.headerActions}>
           {!hideScopeToggle ? (

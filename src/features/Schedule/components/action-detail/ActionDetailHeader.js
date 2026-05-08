@@ -1,9 +1,12 @@
 import React from "react";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
 
 const ActionDetailHeader = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     ac,
     onClose,
@@ -26,7 +29,7 @@ const ActionDetailHeader = ({ detail }) => {
         <ScheduleDetailContextBadge
           onPress={() => setShowColorPicker(true)}
           colorType={currentColor}
-          typeLabel="行动"
+          typeLabel={getPlanTypeLabel("habit", t)}
         />
       }
       right={

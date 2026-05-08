@@ -6,9 +6,12 @@ import WheelPicker, { HOURS, MINUTES } from "@shared/components/ui/WheelPicker";
 import WheelPickerSheet from "@shared/components/ui/WheelPickerSheet";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
-import { updatePlanSchedule, updatePlanParent } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
+import { updatePlanSchedule, updatePlanParent, updatePlanStatus } from "@shared/database";
+import { getTodayDate } from "@shared/utils/date";
 
 const ActionDetailAuxModals = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     styles,
     ac,
@@ -70,7 +73,10 @@ const ActionDetailAuxModals = ({ detail }) => {
           } else {
             const saved = await updatePlanSchedule(habit.id, { start_date: date });
             if (!saved) {
-              Alert.alert("保存失败", "开始日期暂时无法保存，请稍后重试。");
+              Alert.alert(
+                t("planning.detail.saveFailedTitle", "保存失败"),
+                t("planning.detail.startDateSaveFailed", "开始日期暂时无法保存，请稍后重试。"),
+              );
               return false;
             }
             setLocalHabit((prev) => ({ ...prev, start_date: date }));
@@ -79,7 +85,7 @@ const ActionDetailAuxModals = ({ detail }) => {
           return true;
         }}
         selectedDate={isCreateMode ? createStartDate : localHabit?.start_date || habit?.start_date}
-        title="选择开始日期"
+        title={t("planning.detail.selectStartDate", "选择开始日期")}
       />
 
       <CustomCalendarModal
@@ -88,28 +94,46 @@ const ActionDetailAuxModals = ({ detail }) => {
         onDateSelect={async (date) => {
           if (isCreateMode) {
             if (date < createStartDate) {
-              Alert.alert("日期无效", "截止日期不能早于开始日期");
+              Alert.alert(
+                t("planning.detail.invalidDateTitle", "日期无效"),
+                t("planning.detail.endBeforeStart", "截止日期不能早于开始日期"),
+              );
               return false;
             }
             setCreateEndDate(date);
             return true;
           } else {
             if (localHabit?.start_date && date < localHabit.start_date) {
-              Alert.alert("日期无效", "截止日期不能早于开始日期");
+              Alert.alert(
+                t("planning.detail.invalidDateTitle", "日期无效"),
+                t("planning.detail.endBeforeStart", "截止日期不能早于开始日期"),
+              );
               return false;
             }
             const saved = await updatePlanSchedule(habit.id, { end_date: date });
             if (!saved) {
-              Alert.alert("保存失败", "截止日期暂时无法保存，请稍后重试。");
+              Alert.alert(
+                t("planning.detail.saveFailedTitle", "保存失败"),
+                t("planning.detail.endDateSaveFailed", "截止日期暂时无法保存，请稍后重试。"),
+              );
               return false;
             }
+
+            // P1 铁律：把 end_date 从过去改到未来必须重置终态 status
+            const today = getTodayDate();
+            const DONE_STATUSES = new Set(["done", "completed"]);
+            if (date >= today && DONE_STATUSES.has(habit.status)) {
+              await updatePlanStatus(habit.id, "active");
+              habit.status = "active";
+            }
+
             setLocalHabit((prev) => ({ ...prev, end_date: date }));
             onUpdate && onUpdate();
           }
           return true;
         }}
         selectedDate={isCreateMode ? createEndDate : localHabit?.end_date || habit?.end_date}
-        title="选择截止日期"
+        title={t("planning.detail.selectEndDate", "选择截止日期")}
       />
 
       <WheelPickerSheet
@@ -119,14 +143,14 @@ const ActionDetailAuxModals = ({ detail }) => {
         footer={
           <View style={styles.timePickerTabs}>
             <SelectionPill
-              label="开始时间"
+              label={t("planning.detail.startTime", "开始时间")}
               selected={timeTarget === "start"}
               isDark={ac.isDark}
               onPress={() => setTimeTarget("start")}
               surfaceStyle={styles.timePickerTabPillSurface}
             />
             <SelectionPill
-              label="结束时间"
+              label={t("planning.detail.endTime", "结束时间")}
               selected={timeTarget === "end"}
               isDark={ac.isDark}
               onPress={() => setTimeTarget("end")}

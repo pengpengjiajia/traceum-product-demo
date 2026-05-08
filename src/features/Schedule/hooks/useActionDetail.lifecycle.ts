@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Alert } from "react-native";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import {
   getCustomColorLabels,
   getHabitLogs,
@@ -28,6 +29,7 @@ type UseActionDetailLifecycleParams = {
   initialTime: string | null;
   initialDate: string | null;
   initialTitle: string | null;
+  defaultActionTitle: string;
   initialContent: string | null;
   initialImages: string[] | string | null;
   setFullLogs: Dispatch<SetStateAction<LogRow[] | null>>;
@@ -103,6 +105,7 @@ const initializeCreateMode = ({
   initialTime,
   initialDate,
   initialTitle,
+  defaultActionTitle,
   initialContent,
   initialImages,
   setTitleInput,
@@ -133,6 +136,7 @@ const initializeCreateMode = ({
   | "initialTime"
   | "initialDate"
   | "initialTitle"
+  | "defaultActionTitle"
   | "initialContent"
   | "initialImages"
   | "setTitleInput"
@@ -175,7 +179,7 @@ const initializeCreateMode = ({
   setLocalHabit({
     id: "create_habit_preview",
     type: "habit",
-    title: (initialTitle || "").trim() || "新建行动",
+    title: (initialTitle || "").trim() || defaultActionTitle,
     color_type: projectParent?.color_type || "pure",
   });
   setFullLogs([]);
@@ -235,6 +239,7 @@ export const useActionDetailLifecycle = ({
   initialTime,
   initialDate,
   initialTitle,
+  defaultActionTitle,
   initialContent,
   initialImages,
   setFullLogs,
@@ -262,6 +267,7 @@ export const useActionDetailLifecycle = ({
   setLocalHabit,
   setLocalParent,
 }: UseActionDetailLifecycleParams) => {
+  const { t } = useLanguage();
   const lastDetailKeyRef = useRef<string | null>(null);
   const loadUserLabels = useCallback(async () => {
     try {
@@ -271,10 +277,13 @@ export const useActionDetailLifecycle = ({
       console.error("useActionDetailLifecycle loadUserLabels failed:", e);
       setUserLabels([]);
       if (visible) {
-        Alert.alert("加载失败", "颜色标签暂时无法读取，请稍后再试。");
+        Alert.alert(
+          t("common.loadingFailed", "加载失败"),
+          t("planning.detail.colorLabelsLoadFailed", "颜色标签暂时无法读取，请稍后再试。"),
+        );
       }
     }
-  }, [setUserLabels, visible]);
+  }, [setUserLabels, t, visible]);
 
   useEffect(() => {
     void loadUserLabels();
@@ -304,6 +313,7 @@ export const useActionDetailLifecycle = ({
             initialTime,
             initialDate,
             initialTitle,
+            defaultActionTitle,
             initialContent,
             initialImages,
             setTitleInput,
@@ -375,7 +385,10 @@ export const useActionDetailLifecycle = ({
       } catch (e) {
         console.error("useActionDetailLifecycle syncVisibleState failed:", e);
         if (!isCancelled && visible) {
-          Alert.alert("加载失败", "行动详情暂时无法完整打开，请稍后再试。");
+          Alert.alert(
+            t("common.loadingFailed", "加载失败"),
+            t("planning.detail.actionDetailLoadFailed", "行动详情暂时无法完整打开，请稍后再试。"),
+          );
         }
       }
     };
@@ -387,6 +400,7 @@ export const useActionDetailLifecycle = ({
     };
   }, [
     habit,
+    defaultActionTitle,
     initialDate,
     initialImages,
     initialContent,
@@ -417,6 +431,7 @@ export const useActionDetailLifecycle = ({
     setTempStartMinute,
     setTimeEnabled,
     setTitleInput,
+    t,
     visible,
   ]);
 
@@ -439,7 +454,10 @@ export const useActionDetailLifecycle = ({
           setFullLogs([]);
         }
         if (!isCancelled && visible) {
-          Alert.alert("加载失败", "行动记录暂时无法读取，请稍后再试。");
+          Alert.alert(
+            t("common.loadingFailed", "加载失败"),
+            t("planning.detail.actionLogsLoadFailed", "行动记录暂时无法读取，请稍后再试。"),
+          );
         }
       }
     };
@@ -449,7 +467,7 @@ export const useActionDetailLifecycle = ({
     return () => {
       isCancelled = true;
     };
-  }, [visible, habit?.id, isCreateMode, setFullLogs]);
+  }, [visible, habit?.id, isCreateMode, setFullLogs, t]);
 
   return { loadUserLabels };
 };

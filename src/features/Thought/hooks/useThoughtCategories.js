@@ -23,6 +23,8 @@ import {
   deleteCategory,
   reorderCategories,
 } from "@shared/database";
+import { getCategoryDisplayLabel } from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { prompt } from "@shared/services/platformDialogs";
 
 const collectLeafIds = (nodes) => {
@@ -45,6 +47,7 @@ export default function useThoughtCategories({
   isMoveMode = false,
   setMoveTargetCategoryId,
 }) {
+  const { t } = useLanguage();
   const [activeDrawerTab, setActiveDrawerTab] = useState(
     initialCategoryTab || THOUGHT_UNCATEGORIZED_ID,
   );
@@ -99,10 +102,10 @@ export default function useThoughtCategories({
     () =>
       customCategoryTree.map((category) => ({
         id: category.id,
-        label: category.title,
+        label: getCategoryDisplayLabel(category, t),
         noDelete: !!category.noDelete,
       })),
-    [customCategoryTree],
+    [customCategoryTree, t],
   );
 
   const allLeafIds = useMemo(
@@ -147,7 +150,7 @@ export default function useThoughtCategories({
         level: 1,
         pills: firstLevelChildren.map((category) => ({
           id: category.id,
-          label: category.title,
+          label: getCategoryDisplayLabel(category, t),
         })),
         selectedId: selectionPath[1],
         parentIdForAdd: firstId,
@@ -168,7 +171,7 @@ export default function useThoughtCategories({
           level: i + 1,
           pills: children.map((category) => ({
             id: category.id,
-            label: category.title,
+            label: getCategoryDisplayLabel(category, t),
           })),
           selectedId: selectionPath[i + 1],
           parentIdForAdd: parentNode.id,
@@ -194,7 +197,7 @@ export default function useThoughtCategories({
     }
 
     return rows;
-  }, [selectionPath, customCategoryTree, resolvedPath]);
+  }, [selectionPath, customCategoryTree, resolvedPath, t]);
 
   const selectionPathRef = useRef(selectionPath);
   useEffect(() => {
@@ -260,12 +263,12 @@ export default function useThoughtCategories({
 
   const handlePillAdd = useCallback(() => {
     prompt(
-      "新增分类",
-      "请输入分类名称：",
+      t("thoughts.categories.addTitle", "新增分类"),
+      t("thoughts.categories.addMessage", "请输入分类名称："),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "确定",
+          text: t("common.confirm", "确定"),
           onPress: async (name) => {
             if (name && name.trim()) {
               await insertCategory(name.trim(), "single", "thought");
@@ -277,11 +280,12 @@ export default function useThoughtCategories({
       "plain-text",
       "",
     );
-  }, [loadCustomCategories]);
+  }, [loadCustomCategories, t]);
 
   const handleSubCategoryAdd = useCallback(
     async (parentId, customTitle) => {
-      const { id: newId } = await insertSubCategory(parentId, customTitle || "新子栏", "");
+      const fallbackTitle = t("thoughts.categories.newSubColumnFallback", "新子栏");
+      const { id: newId } = await insertSubCategory(parentId, customTitle || fallbackTitle, "");
       const categories = await getAllCategories("thought");
       const subCategories = categories
         .filter((category) => category.parent_id === parentId)
@@ -297,7 +301,7 @@ export default function useThoughtCategories({
       await loadCustomCategories();
       onDataChanged?.();
     },
-    [loadCustomCategories, onDataChanged],
+    [loadCustomCategories, onDataChanged, t],
   );
 
   const handlePillDelete = useCallback(
@@ -306,12 +310,16 @@ export default function useThoughtCategories({
       if (!category || category.noDelete) return;
 
       Alert.alert(
-        "确认删除",
-        `删除「${category.title}」分类及其所有子分类？其中想法会移回上级或未分类。`,
+        t("thoughts.categories.confirmDeleteTitle", "确认删除"),
+        t(
+          "thoughts.categories.deleteMessage",
+          "删除「{{name}}」分类及其所有子分类？其中想法会移回上级或未分类。",
+          { name: category.title },
+        ),
         [
-          { text: "取消", style: "cancel" },
+          { text: t("common.cancel", "取消"), style: "cancel" },
           {
-            text: "删除",
+            text: t("common.delete", "删除"),
             style: "destructive",
             onPress: async () => {
               await deleteCategory(id);
@@ -323,7 +331,7 @@ export default function useThoughtCategories({
         ],
       );
     },
-    [loadCustomCategories],
+    [loadCustomCategories, t],
   );
 
   const handlePillRename = useCallback(

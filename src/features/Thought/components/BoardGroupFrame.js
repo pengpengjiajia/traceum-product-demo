@@ -11,6 +11,7 @@ import { Alert, View, Text, Animated, PanResponder, StyleSheet } from "react-nat
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
 import { SHADOW } from "@shared/theme";
 import PortDot, { getPortPositions } from "@engines/whiteboard/cards/PortDot";
@@ -47,7 +48,10 @@ const BoardGroupFrame = ({
   canDelete = true,
 }) => {
   const ac = useAdaptiveColors("thoughts");
+  const { t } = useLanguage();
   const posRef = useRef({ x: group.x, y: group.y });
+  const languageRef = useRef(t);
+  languageRef.current = t;
   const [posState, setPosState] = useState({ x: group.x, y: group.y });
   const [size, setSize] = useState({ w: group.width, h: group.height });
   const sizeRef = useRef({ w: group.width, h: group.height });
@@ -156,17 +160,18 @@ const BoardGroupFrame = ({
       return;
     }
 
+    const translate = languageRef.current;
     Alert.alert(
-      "删除分组？",
-      "只删除这个分组框，不删除框内卡片。",
+      translate("whiteboard.alerts.deleteGroupTitle", "删除分组？"),
+      translate("whiteboard.alerts.deleteGroupMessage", "只删除这个分组框，不删除框内卡片。"),
       [
         {
-          text: "取消",
+          text: translate("common.cancel", "取消"),
           style: "cancel",
           onPress: () => setDeleteFocused(false),
         },
         {
-          text: "删除",
+          text: translate("common.delete", "删除"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -265,13 +270,14 @@ const BoardGroupFrame = ({
     }
 
     const g = groupRef.current;
+    const translate = languageRef.current;
     prompt(
-      "编辑分组标题",
+      translate("whiteboard.prompts.editGroupTitle", "编辑分组标题"),
       "",
       [
-        { text: "取消", style: "cancel" },
+        { text: translate("common.cancel", "取消"), style: "cancel" },
         {
-          text: "确认",
+          text: translate("common.confirm", "确定"),
           onPress: (text) => {
             const t = text?.trim();
             if (t) cbRef.current.onRename?.(g.id, t);
@@ -385,7 +391,7 @@ const BoardGroupFrame = ({
         ]}
       >
         <Text style={[styles.title, { color: GROUP_FRAME_TEXT }]}>
-          {group.title || "未命名"}
+          {group.title || t("common.unnamed", "未命名")}
         </Text>
       </View>
 

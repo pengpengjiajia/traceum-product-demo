@@ -1,4 +1,4 @@
-# 减熵 App — iOS Release Gate Checklist
+# Traceum — iOS Release Gate Checklist
 
 > 最后更新：2026-04-21
 > 用途：把 iOS 先上架这件事拆成可执行的检查表；后续每一轮都按这份清单过门，不再凭感觉说“差不多可以发了”。

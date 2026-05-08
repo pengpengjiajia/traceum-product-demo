@@ -17,11 +17,13 @@ import useBioEditor from '@engines/thought-template/useBioEditor';
 import { Ionicons } from '@expo/vector-icons';
 import Bounceable from '@shared/components/ui/Bounceable';
 import KeyboardMarkdownAccessory from '@shared/components/ui/KeyboardMarkdownAccessory';
+import { useLanguage } from '@shared/i18n';
 import { supportsKeyboardAccessory } from '@shared/platform/platformCapabilities';
 
 const ACCESSORY_ID = 'diaryEditorAccessory';
 
 export default function DiaryEditorScreen({ route, navigation }) {
+  const { t } = useLanguage();
   const {
     bioItem, onSave, onDelete,
     defaultTitle, defaultContent,
@@ -74,7 +76,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
         {/* 标题 */}
         <TextInput
           style={s.titleInput}
-          placeholder="标题"
+          placeholder={t("thoughts.editor.titlePlaceholder", "标题")}
           placeholderTextColor="#C7C7CC"
           value={title}
           onChangeText={setTitle}
@@ -90,7 +92,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
             onMentionStateChange={setMentionState}
             onSelectionStateChange={setContentSelection}
             methodsRef={methodsRef}
-            placeholder="点击此处开始编写..."
+            placeholder={t("thoughts.editor.bodyPlaceholder", "点击此处开始编写...")}
             placeholderTextColor="#C7C7CC"
             autoFocus={true}
             inputAccessoryViewID={supportsKeyboardAccessory ? ACCESSORY_ID : undefined}
@@ -110,12 +112,15 @@ export default function DiaryEditorScreen({ route, navigation }) {
                 const config = TYPE_CONFIG[type] || {
                   icon: 'help-circle-outline', label: type, color: '#666',
                 };
+                const groupLabel = config.labelKey
+                  ? t(config.labelKey, config.label || type)
+                  : config.label;
                 return (
                   <View key={type}>
                     <View style={s.groupHeader}>
                       <Ionicons name={config.icon} size={14} color={config.color} />
                       <Text style={[s.groupTitle, { color: config.color }]}>
-                        {config.label}
+                        {groupLabel}
                       </Text>
                     </View>
                     {items.map((item) => (
@@ -144,13 +149,17 @@ export default function DiaryEditorScreen({ route, navigation }) {
               <Bounceable style={[s.toolbarBtn, { flex: 1, marginRight: 8 }]} onPress={handleCreateNewThought}>
                 <Ionicons name="add-circle" size={20} color="#1C1C1E" />
                 <Text style={[s.toolbarBtnText, { color: '#1C1C1E' }]} numberOfLines={1}>
-                  新建想法: "{toolbarContent.query}"
+                  {t("thoughts.editor.createThought", '新建想法: "{{query}}"', {
+                    query: toolbarContent.query,
+                  })}
                 </Text>
               </Bounceable>
               <Bounceable style={[s.toolbarBtn, { flex: 1 }]} onPress={handleCreateNewEntity}>
                 <Ionicons name="add-circle" size={20} color="#5856D6" />
                 <Text style={[s.toolbarBtnText, { color: '#5856D6' }]} numberOfLines={1}>
-                  新建实体: "{toolbarContent.query}"
+                  {t("thoughts.editor.createEntity", '新建实体: "{{query}}"', {
+                    query: toolbarContent.query,
+                  })}
                 </Text>
               </Bounceable>
             </View>
@@ -158,7 +167,9 @@ export default function DiaryEditorScreen({ route, navigation }) {
             <Bounceable style={s.toolbarBtn} onPress={() => handleJumpToEntity(toolbarContent.query)}>
               <Ionicons name="arrow-forward-circle" size={22} color="#3C3C43" />
               <Text style={[s.toolbarBtnText, { color: '#3C3C43' }]}>
-                跳转到: "{toolbarContent.query}"
+                {t("thoughts.editor.jumpTo", '跳转到: "{{query}}"', {
+                  query: toolbarContent.query,
+                })}
               </Text>
             </Bounceable>
           ) : null}

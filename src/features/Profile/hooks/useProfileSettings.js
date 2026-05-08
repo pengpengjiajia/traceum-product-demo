@@ -47,7 +47,7 @@ export default function useProfileSettings() {
   // ── Apple 同步状态 ──
   const [syncCalendar, setSyncCalendar] = useState(false);
   const [syncReminders, setSyncReminders] = useState(false);
-  // ── 未分类回收周期设置 ──
+  // ── 未分类实体保留期限设置 ──
   const [sedimentDays, setSedimentDays] = useState(0);
 
   // 初始化读取偏好
@@ -91,7 +91,7 @@ export default function useProfileSettings() {
               t("profileAlerts.permissionDeniedTitle", "权限未授予"),
               t(
                 "profileAlerts.calendarPermissionSettings",
-                "请在「设置 → 有径 → 日历」中开启日历权限",
+                "请在「设置 → Traceum → 日历」中开启日历权限",
               ),
             );
             return;
@@ -129,7 +129,7 @@ export default function useProfileSettings() {
               t("profileAlerts.permissionDeniedTitle", "权限未授予"),
               t(
                 "profileAlerts.reminderPermissionSettings",
-                "请在「设置 → 有径 → 提醒事项」中开启提醒权限",
+                "请在「设置 → Traceum → 提醒事项」中开启提醒权限",
               ),
             );
             return;
@@ -215,7 +215,7 @@ export default function useProfileSettings() {
       t("profileAlerts.calendarExportTitle", "导出到 Apple 日历"),
       t(
         "profileAlerts.calendarExportMessage",
-        "将所有有时间的行动写入「有径 · 行动」日历。已导出的不会重复。",
+        "将所有有时间的行动写入「Traceum · 行动」日历。已导出的不会重复。",
       ),
       [
         { text: t("common.cancel", "取消"), style: "cancel" },
@@ -241,7 +241,7 @@ export default function useProfileSettings() {
     );
   }, [t]);
 
-  // ── 回收周期 ──
+  // ── 保留期限 ──
   const handleSedimentChange = useCallback(
     async (val) => {
       const previousValue = sedimentDays;
@@ -253,7 +253,7 @@ export default function useProfileSettings() {
         setSedimentDays(previousValue);
         Alert.alert(
           t("profileAlerts.saveFailedTitle", "保存失败"),
-          t("profileAlerts.sedimentSaveFailed", "未分类回收周期暂时没有保存成功，请稍后再试。"),
+          t("profileAlerts.sedimentSaveFailed", "未分类实体保留期限暂时没有保存成功，请稍后再试。"),
         );
       }
     },

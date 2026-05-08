@@ -15,6 +15,7 @@ import { View, Text, StyleSheet, Dimensions, Alert } from "react-native";
 import { Image } from "expo-image";
 import AutocompleteInput from "./AutocompleteInput";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { supportsOverlayTextPreview } from "@shared/platform/platformCapabilities";
 import { READING } from "@shared/theme";
 
@@ -374,6 +375,7 @@ const LiveMarkdownEditor = ({
   ...props
 }) => {
   // ★ 所有 hooks 在最顶层无条件调用 ★
+  const { t } = useLanguage();
   const hasInlineImages = useMemo(
     () => /!\[([^\]]*)\]\(([^)]+)\)/.test(value),
     [value],
@@ -427,21 +429,25 @@ const LiveMarkdownEditor = ({
     (segIdx) => {
       const seg = segments[segIdx];
       if (!seg || seg.type !== "image") return;
-      Alert.alert("删除图片", "确定从文中删除这张图片？", [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: () => {
-            const before = value.substring(0, seg.globalStart);
-            const after = value.substring(seg.globalEnd);
-            const cleaned = (before + after).replace(/\n{3,}/g, "\n\n");
-            onChangeText?.(cleaned);
+      Alert.alert(
+        t("thoughts.editor.deleteImageTitle", "删除图片"),
+        t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          {
+            text: t("common.delete", "删除"),
+            style: "destructive",
+            onPress: () => {
+              const before = value.substring(0, seg.globalStart);
+              const after = value.substring(seg.globalEnd);
+              const cleaned = (before + after).replace(/\n{3,}/g, "\n\n");
+              onChangeText?.(cleaned);
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
-    [onChangeText, segments, value],
+    [onChangeText, segments, t, value],
   );
 
   const handleSegSelChange = useCallback(

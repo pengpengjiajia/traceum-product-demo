@@ -1,6 +1,6 @@
 ---
 name: sys-dev-principles
-description: 减熵 App 工程开发原则 — 修改代码、判断代码健康、模块收尾、发布收口、可发布、可上架、可提审时必须自动遵守的铁律
+description: Traceum 工程开发原则 — 修改代码、判断代码健康、模块收尾、发布收口、可发布、可上架、可提审时必须自动遵守的铁律
 depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 ---
 
@@ -122,7 +122,7 @@ depends: [sys-ui-design, sys-gesture-principles, sys-naming-and-data]
 - 真正健康的定义、反目标、6 条验收标准，见 `resources/health.md`
 - 任何“已经健康 / 还不够健康 / 下一轮做什么”的判断，都必须先对照该文件
 - 禁止把以下事项误判为健康终点：拆文件、降行数、批量 TS 化、只做 UI 清洁、只清 warning
-- 对减熵 App 的健康判断，优先检查：产品语义对齐、数据契约、关键链路验证、逻辑结构、类型边界、工程门禁
+- 对 Traceum 的健康判断，优先检查：产品语义对齐、数据契约、关键链路验证、逻辑结构、类型边界、工程门禁
 - 对“仓库已经健康”的正式声称，必须附带 `npm run health:all` 的新鲜结果，并同步 `docs/health/health_checklist.md` 第 0 节快照
 
 ---

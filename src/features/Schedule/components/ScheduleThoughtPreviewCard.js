@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { GLASS, SHADOW } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
@@ -39,10 +40,12 @@ const ScheduleThoughtPreviewCard = ({
   content,
   onPress,
   style,
-  emptyText = "添加备注",
+  emptyText,
 }) => {
+  const { t } = useLanguage();
   const previewText = useMemo(() => normalizePreviewText(content), [content]);
   const hasPreview = previewText.length > 0;
+  const resolvedEmptyText = emptyText || t("planning.detail.addNote", "添加备注");
   const Container = onPress ? Bounceable : View;
   const containerProps = onPress
     ? {
@@ -67,7 +70,7 @@ const ScheduleThoughtPreviewCard = ({
         style={[styles.content, { color: hasPreview ? ac.text2 : ac.text3 }]}
         numberOfLines={1}
       >
-        {hasPreview ? previewText : emptyText}
+        {hasPreview ? previewText : resolvedEmptyText}
       </Text>
     </Container>
   );

@@ -5,18 +5,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImageManipulator from "expo-image-manipulator";
 
 import { READING } from "@shared/theme";
+import { resolveReadableDocumentFileUri } from "@shared/utils/documentFileUris";
 import { buildThoughtDocumentEditorHtml } from "./thoughtDocumentEditorHtml";
 import { safeJson } from "./documentEditorSafeJson";
 import useMentionBridge from "./useMentionBridge";
 
 const MIN_EDITOR_HEIGHT = 180;
 const MAX_EDITOR_HEIGHT = 12000;
+const INLINE_IMAGE_DISPLAY_MAX_WIDTH = 1600;
+const INLINE_IMAGE_DISPLAY_COPY_THRESHOLD_BYTES = 900 * 1024;
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 
 const extractInlineImageUris = (markdown) => {
@@ -49,6 +52,28 @@ const needsJpegDisplayCopy = (uri) => {
 };
 
 const isLocalFileUri = (uri) => typeof uri === "string" && uri.startsWith("file://");
+
+const getLocalImageSize = (uri) =>
+  new Promise((resolve) => {
+    Image.getSize(
+      uri,
+      (width, height) => resolve({ width, height }),
+      () => resolve(null),
+    );
+  });
+
+const createDisplayImageCopy = async (uri) => {
+  const size = await getLocalImageSize(uri);
+  const actions =
+    size?.width && size.width > INLINE_IMAGE_DISPLAY_MAX_WIDTH
+      ? [{ resize: { width: INLINE_IMAGE_DISPLAY_MAX_WIDTH } }]
+      : [];
+  const result = await ImageManipulator.manipulateAsync(uri, actions, {
+    compress: 0.86,
+    format: ImageManipulator.SaveFormat.JPEG,
+  });
+  return result.uri;
+};
 
 export default function ThoughtDocumentEditor({
   value = "",
@@ -112,15 +137,16 @@ export default function ThoughtDocumentEditor({
     const cached = imageDisplaySourceCacheRef.current.get(uri);
     if (cached) return cached;
 
-    let readableUri = uri;
-    let mime = mimeFromUri(uri);
-    if (needsJpegDisplayCopy(uri)) {
-      const result = await ImageManipulator.manipulateAsync(
-        uri,
-        [],
-        { compress: 0.92, format: ImageManipulator.SaveFormat.JPEG },
-      );
-      readableUri = result.uri;
+    const readableDocumentUri = await resolveReadableDocumentFileUri(uri);
+    let readableUri = readableDocumentUri;
+    let mime = mimeFromUri(readableDocumentUri);
+    const fileInfo = await FileSystem.getInfoAsync(readableDocumentUri);
+    const shouldCreateDisplayCopy =
+      needsJpegDisplayCopy(readableDocumentUri) ||
+      (Number(fileInfo.size) || 0) > INLINE_IMAGE_DISPLAY_COPY_THRESHOLD_BYTES;
+
+    if (shouldCreateDisplayCopy) {
+      readableUri = await createDisplayImageCopy(readableDocumentUri);
       mime = "image/jpeg";
     }
 
@@ -237,6 +263,7 @@ export default function ThoughtDocumentEditor({
       if (type === "imagePressed") {
         onPreviewImage?.(payload.uri, {
           kind: "inline",
+          displayUri: payload.displayUri,
           raw: payload.raw,
           globalStart: payload.globalStart,
           globalEnd: payload.globalEnd,

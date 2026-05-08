@@ -16,6 +16,7 @@ import type {
 } from "./useActionDetail.types";
 
 type UseActionDetailMetricsParams = {
+  t: (key: string, fallback?: string, params?: Record<string, unknown>) => string;
   isCreateMode: boolean;
   fullLogs: LogRow[] | null;
   habitLogs: Set<string> | null;
@@ -35,6 +36,7 @@ type UseActionDetailMetricsParams = {
 };
 
 export const useActionDetailMetrics = ({
+  t,
   isCreateMode,
   fullLogs,
   habitLogs,
@@ -82,8 +84,8 @@ export const useActionDetailMetrics = ({
   const isCheckedToday = useMemo(() => logs.has(getTodayDate()), [logs]);
 
   const getDetailedFreqText = useCallback(() => {
-    return buildDetailedFreqText(tempFreqType || "none", tempFreqValue);
-  }, [tempFreqType, tempFreqValue]);
+    return buildDetailedFreqText(tempFreqType || "none", tempFreqValue, t);
+  }, [t, tempFreqType, tempFreqValue]);
 
   const calculateTotalTimes = useCallback(() => {
     return calculateTotalTimesFromRange({

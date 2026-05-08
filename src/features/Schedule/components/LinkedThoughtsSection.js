@@ -18,6 +18,7 @@ import GlassCard from '@shared/components/ui/GlassCard';
 import Bounceable from '@shared/components/ui/Bounceable';
 import SectionHeaderRow from '@shared/components/ui/SectionHeaderRow';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { useLanguage } from '@shared/i18n';
 import { openWhiteboard } from '@shared/navigation/openWhiteboard';
 
 import WhiteboardPreview from '@engines/whiteboard/WhiteboardPreview';
@@ -45,6 +46,7 @@ const LinkedThoughtsSection = React.memo(({
     untimedTitles = [],
 }) => {
     useAdaptiveColors('schedule');
+    const { t } = useLanguage();
     const [, setDiffuserVisible] = useState(false);
     const [, setDiffuserPiles] = useState([]);
     const [, setOriginRect] = useState(null);
@@ -121,7 +123,7 @@ const LinkedThoughtsSection = React.memo(({
                         iconSize={13}
                         iconColor="#3C3C43"
                         iconStyle={styles.ltIconMr5}
-                        title="关联想法"
+                        title={t('schedule.linkedThoughts.title', '关联想法')}
                         titleStyle={styles.sectionLabel}
                         style={styles.sectionHeader}
                         right={
@@ -129,7 +131,9 @@ const LinkedThoughtsSection = React.memo(({
                                 onPress={() => navigation?.navigate('Thoughts')}
                                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                             >
-                                <Text style={styles.seeAll}>全部 →</Text>
+                                <Text style={styles.seeAll}>
+                                    {t('schedule.linkedThoughts.all', '全部 →')}
+                                </Text>
                             </Bounceable>
                         }
                     />
@@ -143,7 +147,11 @@ const LinkedThoughtsSection = React.memo(({
                                         color="#8E8E93"
                                     />
                                     <Text style={styles.ltGroupLabel} numberOfLines={1}>
-                                        {group.planTitle} · {group.thoughts.length}条想法
+                                        {t(
+                                            'schedule.linkedThoughts.groupCount',
+                                            '{{title}} · {{count}}条想法',
+                                            { title: group.planTitle, count: group.thoughts.length },
+                                        )}
                                     </Text>
                                 </View>
                                 {group.thoughts.slice(0, 2).map((t, idx) => (
@@ -198,7 +206,7 @@ const LinkedThoughtsSection = React.memo(({
                         <WhiteboardPreview
                             cards={validPiles[0].recentChildren || []}
                             groups={[]}
-                            boardTitle={validPiles[0].title || '白板'}
+                            boardTitle={validPiles[0].title || t('schedule.linkedThoughts.boardFallback', '白板')}
                             onPress={() => handleOpenPile(validPiles[0])}
                         />
                     </View>
@@ -220,7 +228,7 @@ const LinkedThoughtsSection = React.memo(({
                                 <WhiteboardPreview
                                     cards={pile.recentChildren || []}
                                     groups={[]}
-                                    boardTitle={pile.title || '白板'}
+                                    boardTitle={pile.title || t('schedule.linkedThoughts.boardFallback', '白板')}
                                     onPress={() => handleOpenPile(pile)}
                                 />
                             </View>
@@ -244,12 +252,16 @@ const LinkedThoughtsSection = React.memo(({
                 >
                     <View style={styles.pickerSheet}>
                         <View style={styles.pickerHandle} />
-                        <Text style={styles.pickerTitle}>选择想法堆</Text>
-                        <Text style={styles.pickerSub}>勾选后将固定显示在规划页</Text>
+                        <Text style={styles.pickerTitle}>
+                            {t('schedule.linkedThoughts.pickerTitle', '选择想法堆')}
+                        </Text>
+                        <Text style={styles.pickerSub}>
+                            {t('schedule.linkedThoughts.pickerSubtitle', '勾选后将固定显示在规划页')}
+                        </Text>
                         <ScrollView style={styles.ltPickerScroll} showsVerticalScrollIndicator={false}>
                             {allPiles.length === 0 && (
                                 <Text style={styles.ltPickerEmpty}>
-                                    暂无想法堆，去想法页创建一个吧
+                                    {t('schedule.linkedThoughts.emptyPiles', '暂无想法堆，去想法页创建一个吧')}
                                 </Text>
                             )}
                             {allPiles.map((pile) => {
@@ -269,7 +281,11 @@ const LinkedThoughtsSection = React.memo(({
                                         </View>
                                         <View style={styles.ltPickerBodyWrap}>
                                             <Text style={styles.pickerRowTitle} numberOfLines={1}>{pile.title}</Text>
-                                            <Text style={styles.pickerRowCount}>{pile.child_count}条想法</Text>
+                                            <Text style={styles.pickerRowCount}>
+                                                {t('schedule.linkedThoughts.pileCount', '{{count}}条想法', {
+                                                    count: pile.child_count,
+                                                })}
+                                            </Text>
                                         </View>
                                     </Bounceable>
                                 );
@@ -280,7 +296,7 @@ const LinkedThoughtsSection = React.memo(({
                             scaleTo={0.97}
                             contentStyle={styles.pickerDone}
                         >
-                            <Text style={styles.pickerDoneText}>完成</Text>
+                            <Text style={styles.pickerDoneText}>{t('common.done', '已完成')}</Text>
                         </Bounceable>
                     </View>
                 </Bounceable>

@@ -184,6 +184,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 |----|------|------|
 | 🔴 | **壳层只管高度/遮罩/关闭** | `BottomSheet` 不承载业务颜色语义；业务选择器若必须锁定浅色面，只能通过 `surfaceColor` 显式传入，不要在业务层复制全屏 Modal 壳层 |
 | 🔴 | **禁止深色全屏选择器残留** | 目标/项目/实体等公共选择器必须是受控高度 sheet；不要退回 `flex:1` 黑色页面背景或大块深色列表卡 |
+| 🔴 | **下拉关闭只挂 grabber** | `BottomSheet` 的 PanResponder 只能挂在顶部 grabber 命中区；禁止挂在整张 sheet/card 上，否则标题区、搜索框和列表下滑会误触关闭 |
 
 ## MetaBadge 铁律
 

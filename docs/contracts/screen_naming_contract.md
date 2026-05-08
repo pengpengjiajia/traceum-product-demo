@@ -120,6 +120,9 @@
 | route 名 | 组件 | 产品短名 | 团队正式名 | 备注 |
 |---------|------|---------|-----------|------|
 | `DataCenter` | `DataCenterScreen` | 回望 | 回望页 | 不主打“数据中心”这个词 |
+| `ReviewAlbumMuseum` | `ReviewAlbumMuseumScreen` | 相册馆 | 相册馆页 | 想法模板照片时间轴 |
+| `ReviewThoughtMuseum` | `ReviewThoughtMuseumScreen` | 想法馆 | 想法馆页 | 迭代想法回望 |
+| `ReviewPlanningMuseum` | `ReviewPlanningMuseumScreen` | 规划馆 | 规划馆页 | 逾期规划回望 |
 | `RecycleBin` | `RecycleBinScreen` | 回收站 | 回收站页 | 通用回收入口 |
 
 ---

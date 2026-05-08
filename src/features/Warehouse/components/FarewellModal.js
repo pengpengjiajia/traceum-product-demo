@@ -6,6 +6,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import DialogModal from "@shared/components/ui/DialogModal";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
+import { useLanguage } from "@shared/i18n";
 
 /**
  * FarewellModal
@@ -24,6 +25,7 @@ export default function FarewellModal({
   handleAddImage,
 }) {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   return (
     <DialogModal visible={visible} onClose={onCancel}>
       {/* 标题区域 */}
@@ -31,13 +33,13 @@ export default function FarewellModal({
         <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 6 }}>
           <Text style={{ fontSize: 22, marginRight: 8 }}>👋</Text>
           <Text style={{ fontSize: 18, fontWeight: "600", color: ac.text1 }}>
-            和它道个别
+            {t("warehouse.detail.farewellTitle", "和它道个别")}
           </Text>
         </View>
         <Text
           style={{ fontSize: 13, color: ac.text3, textAlign: "center", lineHeight: 20 }}
         >
-          留下最后一笔记录吧
+          {t("warehouse.detail.farewellSubtitle", "留下最后一笔记录吧")}
         </Text>
       </View>
 
@@ -53,7 +55,7 @@ export default function FarewellModal({
           textAlignVertical: "top",
           marginBottom: 12,
         }}
-        placeholder="可以留空，也可以写下你的感悟..."
+        placeholder={t("warehouse.detail.farewellPlaceholder", "可以留空，也可以写下你的感悟...")}
         placeholderTextColor={ac.isDark ? "#8E8E93" : "#C7C7CC"}
         multiline
         value={farewellReflection}
@@ -122,7 +124,7 @@ export default function FarewellModal({
         >
           <Ionicons name="repeat" size={17} color="#FFF" />
           <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "600" }}>
-            告别并更新
+            {t("warehouse.detail.farewellAndUpdate", "告别并更新")}
           </Text>
         </Bounceable>
 
@@ -135,14 +137,18 @@ export default function FarewellModal({
             alignItems: "center",
           }}
         >
-          <Text style={{ color: ac.text2, fontSize: 15, fontWeight: "500" }}>仅告别</Text>
+          <Text style={{ color: ac.text2, fontSize: 15, fontWeight: "500" }}>
+            {t("warehouse.detail.farewellOnly", "仅告别")}
+          </Text>
         </Bounceable>
 
         <Bounceable
           onPress={onCancel}
           contentStyle={{ paddingVertical: 8, alignItems: "center" }}
         >
-          <Text style={{ color: "#C7C7CC", fontSize: 13 }}>取消</Text>
+          <Text style={{ color: "#C7C7CC", fontSize: 13 }}>
+            {t("common.cancel", "取消")}
+          </Text>
         </Bounceable>
       </View>
     </DialogModal>

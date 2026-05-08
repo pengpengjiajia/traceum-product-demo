@@ -6,6 +6,7 @@ import GlassEditBar, {
   EDIT_BAR_BTN,
   EDIT_BAR_TEXT,
 } from "@shared/components/ui/GlassEditBar";
+import { useLanguage } from "@shared/i18n";
 
 const DISABLED_COLOR = "#8E8E93";
 
@@ -22,6 +23,7 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
   onCreatePile,
   onDelete,
 }) {
+  const { t } = useLanguage();
   const hasSelection = selectedCount > 0;
   const canTogglePin = hasSelection && !isMoveMode;
   const canMove = hasSelection && (!isMoveMode || isMoveReady);
@@ -48,7 +50,7 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
           color={pinColor}
         />
         <Text style={[EDIT_BAR_TEXT, { color: pinColor }]}>
-          {isPinnedSelection ? "取消" : "置顶"}
+          {isPinnedSelection ? t("common.unpin", "取消") : t("common.pin", "置顶")}
         </Text>
       </Bounceable>
 
@@ -64,7 +66,7 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
           color={moveColor}
         />
         <Text style={[EDIT_BAR_TEXT, { color: moveColor }]}>
-          {isMoveMode ? "确定" : "移动"}
+          {isMoveMode ? t("common.confirm", "确定") : t("common.move", "移动")}
         </Text>
       </Bounceable>
 
@@ -75,7 +77,9 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
         contentStyle={EDIT_BAR_BTN}
       >
         <Ionicons name="layers-outline" size={22} color={pileColor} />
-        <Text style={[EDIT_BAR_TEXT, { color: pileColor }]}>组合</Text>
+        <Text style={[EDIT_BAR_TEXT, { color: pileColor }]}>
+          {t("common.stack", "组合")}
+        </Text>
       </Bounceable>
 
       <Bounceable
@@ -85,7 +89,9 @@ const ThoughtsSelectionEditBar = React.memo(function ThoughtsSelectionEditBar({
         contentStyle={EDIT_BAR_BTN}
       >
         <Ionicons name="trash-outline" size={22} color={deleteColor} />
-        <Text style={[EDIT_BAR_TEXT, { color: deleteColor }]}>删除</Text>
+        <Text style={[EDIT_BAR_TEXT, { color: deleteColor }]}>
+          {t("common.delete", "删除")}
+        </Text>
       </Bounceable>
     </GlassEditBar>
   );

@@ -42,6 +42,7 @@ import {
   createWhiteboardLink,
 } from "@shared/database";
 import { CARD_W } from "@engines/whiteboard/cards/WhiteboardCard";
+import { useLanguage } from "@shared/i18n";
 import {
   findWhiteboardCardAtPoint,
   getWhiteboardCardFrame,
@@ -150,6 +151,10 @@ export default function useWhiteboardDragHandlers({
   loadGroups,
   bestPorts,
 }: UseWhiteboardDragHandlersParams) {
+  const { t } = useLanguage();
+  const languageRef = useRef(t);
+  languageRef.current = t;
+
   const updateLinksVersion = useCallback(
     () => setLinksVersion((value) => value + 1),
     [setLinksVersion],
@@ -392,60 +397,81 @@ export default function useWhiteboardDragHandlers({
 
   // ═══ Group Operations ═══
   const handleCreateGroup = useCallback(() => {
+    const translate = languageRef.current;
     if (boardType === "panorama") {
-      Alert.alert("规划空间不使用分组框", "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。");
+      Alert.alert(
+        translate("whiteboard.alerts.planningNoGroupsTitle", "规划空间不使用分组框"),
+        translate(
+          "whiteboard.alerts.planningNoGroupsMessage",
+          "阶段只作为项目归属和布局线索，白板不会手动新建普通分组。",
+        ),
+      );
       return;
     }
 
     if (selectedCards.size < 2) {
-      Alert.alert("至少选中2张卡片才能分组");
+      Alert.alert(
+        translate("whiteboard.alerts.groupNeedsSelection", "至少选中2张卡片才能分组"),
+      );
       return;
     }
 
-    prompt("创建分组", "输入分组标题", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "创建",
-        onPress: async (title?: string) => {
-          if (!title?.trim() || !board?.id) return;
-          const ids = Array.from(selectedCards);
-          let minX = Infinity;
-          let minY = Infinity;
-          let maxX = -Infinity;
-          let maxY = -Infinity;
+    prompt(
+      translate("whiteboard.prompts.createGroup", "创建分组"),
+      translate("whiteboard.prompts.inputGroupTitle", "输入分组标题"),
+      [
+        { text: translate("common.cancel", "取消"), style: "cancel" },
+        {
+          text: translate("common.create", "创建"),
+          onPress: async (title?: string) => {
+            if (!title?.trim() || !board?.id) return;
+            const ids = Array.from(selectedCards);
+            let minX = Infinity;
+            let minY = Infinity;
+            let maxX = -Infinity;
+            let maxY = -Infinity;
 
-          for (const id of ids) {
-            const frame = getWhiteboardCardFrame(id, cardPosMap, cardHeightMap);
-            if (!frame) continue;
-            if (frame.x < minX) minX = frame.x;
-            if (frame.y < minY) minY = frame.y;
-            if (frame.x + frame.width > maxX) maxX = frame.x + frame.width;
-            if (frame.y + frame.height > maxY) maxY = frame.y + frame.height;
-          }
+            for (const id of ids) {
+              const frame = getWhiteboardCardFrame(id, cardPosMap, cardHeightMap);
+              if (!frame) continue;
+              if (frame.x < minX) minX = frame.x;
+              if (frame.y < minY) minY = frame.y;
+              if (frame.x + frame.width > maxX) maxX = frame.x + frame.width;
+              if (frame.y + frame.height > maxY) maxY = frame.y + frame.height;
+            }
 
-          const padding = 20;
-          const groupId = await createBoardGroup(
-            board.id,
-            title.trim(),
-            minX - padding,
-            minY - padding,
-            maxX - minX + padding * 2,
-            maxY - minY + padding * 2,
-          );
-          if (groupId) {
-            await assignCardsToGroup(ids, groupId);
-            await loadAll();
-          }
-          setSelectedCards(new Set());
+            const padding = 20;
+            const groupId = await createBoardGroup(
+              board.id,
+              title.trim(),
+              minX - padding,
+              minY - padding,
+              maxX - minX + padding * 2,
+              maxY - minY + padding * 2,
+            );
+            if (groupId) {
+              await assignCardsToGroup(ids, groupId);
+              await loadAll();
+            }
+            setSelectedCards(new Set());
+          },
         },
-      },
-    ], "plain-text");
+      ],
+      "plain-text",
+    );
   }, [board?.id, boardType, cardHeightMap, cardPosMap, loadAll, selectedCards, setSelectedCards]);
 
   const handleDeleteGroup = useCallback(
     async (groupId: string) => {
+      const translate = languageRef.current;
       if (boardType === "panorama") {
-        Alert.alert("规划空间不使用分组框", "当前规划投影不包含阶段分组框，分组调整请回到普通白板。");
+        Alert.alert(
+          translate("whiteboard.alerts.planningNoGroupsTitle", "规划空间不使用分组框"),
+          translate(
+            "whiteboard.alerts.planningNoGroupAdjustMessage",
+            "当前规划投影不包含阶段分组框，分组调整请回到普通白板。",
+          ),
+        );
         return;
       }
 
@@ -459,8 +485,15 @@ export default function useWhiteboardDragHandlers({
 
   const handleGroupRename = useCallback(
     async (groupId: string, newTitle: string) => {
+      const translate = languageRef.current;
       if (boardType === "panorama") {
-        Alert.alert("规划空间不使用分组框", "阶段名称请在规划列表或目标详情中调整，白板只显示目标和项目卡片。");
+        Alert.alert(
+          translate("whiteboard.alerts.planningNoGroupsTitle", "规划空间不使用分组框"),
+          translate(
+            "whiteboard.alerts.planningNoGroupRenameMessage",
+            "阶段名称请在规划列表或目标详情中调整，白板只显示目标和项目卡片。",
+          ),
+        );
         return;
       }
 
@@ -492,6 +525,7 @@ export default function useWhiteboardDragHandlers({
 
   const handleDeleteSelected = useCallback(() => {
     if (selectedCards.size === 0) return;
+    const translate = languageRef.current;
 
     const selectedIds = Array.from(selectedCards);
     const protectedPlanIds =
@@ -505,26 +539,36 @@ export default function useWhiteboardDragHandlers({
 
     if (protectedPlanIds.length > 0 && deletableIds.length === 0) {
       Alert.alert(
-        "规划节点来自规划列表",
-        "目标和项目不能在白板里隐藏或删除；请回到规划列表删除、归档或调整它们。",
+        translate("whiteboard.alerts.planningNodesTitle", "规划节点来自规划列表"),
+        translate(
+          "whiteboard.alerts.planningNodesMessage",
+          "目标和项目不能在白板里隐藏或删除；请回到规划列表删除、归档或调整它们。",
+        ),
       );
       return;
     }
 
     Alert.alert(
-      `删除 ${deletableIds.length} 张卡片`,
+      translate("whiteboard.alerts.deleteCardsTitle", "删除 {{count}} 张卡片").replace(
+        "{{count}}",
+        String(deletableIds.length),
+      ),
       protectedPlanIds.length > 0
-        ? "规划节点会保留，只删除选中的白板本地卡片或导入映射。"
-        : "此操作不可恢复，确定删除？",
+        ? translate(
+            "whiteboard.alerts.deleteCardsProtectedMessage",
+            "规划节点会保留，只删除选中的白板本地卡片或导入映射。",
+          )
+        : translate("whiteboard.alerts.deleteCardsMessage", "此操作不可恢复，确定删除？"),
       [
-        { text: "取消", style: "cancel" },
+        { text: translate("common.cancel", "取消"), style: "cancel" },
         {
-          text: "删除",
+          text: translate("common.delete", "删除"),
           style: "destructive",
           onPress: async () => {
-            const deleteOps = deletableIds.map((cardId) => {
-              if (String(cardId).startsWith("entity_")) {
-                const itemId = cardId.replace("entity_", "");
+            const deleteSelectedCard = async (cardId: WhiteboardCardId) => {
+              const cardKey = String(cardId);
+              if (cardKey.startsWith("entity_")) {
+                const itemId = cardKey.replace("entity_", "");
                 const entityCard = entityCards.find(
                   (card) => String(card.id) === String(itemId),
                 );
@@ -532,8 +576,8 @@ export default function useWhiteboardDragHandlers({
                   ? removeItemProjectionFromBoard(board?.id, itemId)
                   : removeItemFromBoard(itemId);
               }
-              if (String(cardId).startsWith("plan_")) {
-                const planId = cardId.replace("plan_", "");
+              if (cardKey.startsWith("plan_")) {
+                const planId = cardKey.replace("plan_", "");
                 return removePlanFromBoard(planId);
               }
               const thoughtCard = cards.find(
@@ -543,8 +587,11 @@ export default function useWhiteboardDragHandlers({
                 return removeThoughtFromBoard(board?.id, cardId);
               }
               return deleteThought(cardId);
-            });
-            await Promise.all(deleteOps);
+            };
+
+            for (const cardId of deletableIds) {
+              await deleteSelectedCard(cardId);
+            }
             setSelectedCards(new Set());
             await loadAll();
           },
@@ -828,15 +875,16 @@ export default function useWhiteboardDragHandlers({
 
   const handleNoteEdit = useCallback(
     (note: WhiteboardNote) => {
-      prompt("编辑便签", "", [
-        { text: "取消", style: "cancel" },
+      const translate = languageRef.current;
+      prompt(translate("whiteboard.prompts.editNote", "编辑便签"), "", [
+        { text: translate("common.cancel", "取消"), style: "cancel" },
         {
-          text: "删除",
+          text: translate("common.delete", "删除"),
           style: "destructive",
           onPress: async () => { await deleteBoardNote(note.id); await loadNotes(); },
         },
         {
-          text: "保存",
+          text: translate("common.save", "保存"),
           onPress: async (text?: string) => {
             await updateBoardNote(note.id, text?.trim() || "", note.x, note.y);
             await loadNotes();

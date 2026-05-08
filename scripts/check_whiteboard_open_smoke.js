@@ -14,6 +14,12 @@ const categoryBoardItemsSource = readSource(
   "src/shared/database/board/categoryBoardItems.js",
 );
 const boardThoughtsSource = readSource("src/shared/database/board/boardThoughts.js");
+const compatibilityColumnsSource = readSource(
+  "src/shared/database/migrations/compatibilityColumns.js",
+);
+const lifecycleSource = readSource(
+  "src/features/Thought/hooks/useWhiteboardLifecycle.ts",
+);
 
 const failures = [];
 
@@ -39,11 +45,35 @@ const requireInSource = (source, snippet, label) => {
   "category_id IN (${placeholders})",
   "getBoardItemProjections",
   "importItemToBoard",
+  "ensureItemBoardPositions = async (categoryId, boardId = null)",
+  "WHERE board_id = ? AND category_id = ?",
 ].forEach((snippet) =>
   requireInSource(
     categoryBoardItemsSource,
     snippet,
     `categoryBoardItems.js missing whiteboard smoke snippet: ${snippet}`,
+  ),
+);
+
+[
+  'await addColumnIfNotExists(db, "board_groups", "category_id", "TEXT");',
+  'await addColumnIfNotExists(db, "board_groups", "stage_id", "TEXT");',
+].forEach((snippet) =>
+  requireInSource(
+    compatibilityColumnsSource,
+    snippet,
+    `compatibilityColumns.js missing warehouse whiteboard group migration: ${snippet}`,
+  ),
+);
+
+[
+  "await ensureSubcategoryGroups(board.id, categoryId);",
+  "await ensureItemBoardPositions(categoryId, board.id);",
+].forEach((snippet) =>
+  requireInSource(
+    lifecycleSource,
+    snippet,
+    `useWhiteboardLifecycle missing warehouse board-scoped initialization snippet: ${snippet}`,
   ),
 );
 

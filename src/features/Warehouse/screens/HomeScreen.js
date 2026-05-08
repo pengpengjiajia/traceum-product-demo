@@ -39,6 +39,7 @@ import GlassIconButton from "@shared/components/ui/GlassAddButton";
 
 import SearchOverlay from "@shared/components/ui/SearchOverlay";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useTabBarVisibility } from "@shared/context/TabBarVisibilityContext";
 import styles from "./HomeScreen.styles";
@@ -71,6 +72,7 @@ export default function HomeScreen({ navigation }) {
   const { theme } = useTheme();
   const COLORS = theme.colors;
   const ac = useAdaptiveColors("warehouse");
+  const { t } = useLanguage();
   const isDarkBg = ac.isDark; // backward compat for renderItemCardFactory
   const tabBarVis = useTabBarVisibility();
 
@@ -139,6 +141,7 @@ export default function HomeScreen({ navigation }) {
         onToggleSelectRef,
         isDarkBg,
         onCardLongPress: handleCardLongPress,
+        t,
       }),
     [
       navigation,
@@ -150,6 +153,7 @@ export default function HomeScreen({ navigation }) {
       isDarkBg,
       onToggleSelectRef,
       selectedIdsRef,
+      t,
     ],
   );
 

@@ -8,9 +8,9 @@
 | 双指缩放 | iOS 使用原生 `ScrollView` 缩放，Android 使用共享 transform 手势基座；缩放范围 `0.35x~4x`，当前值由统一 `useCanvasGesture` API 暴露 |
 | 长按空白处 | 弹出圆形径向添加菜单；只承载新建/导入/便签/图片等添加动作 |
 | 长按空白处后不松手滑动 | 手指滑到径向菜单某个圆形项时，必须复用 `getFlatPillChrome({ state: "selected" })` 的白色软浮卡 + 三层阴影淡入高亮；选中项变化时触发一次轻量 selection haptic；松手自动收回，命中项才立即执行该新增动作；系统中断只收回不执行 |
-| 长按空白处 → 六槽径向菜单 | `boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单，菜单外观、滑动高亮、松手选择一致；业务动作按白板真相源落地 |
-| 长按空白处 → 添加卡片 | `boardType='thought'` 与 `boardType='panorama'` 都在当前视口/长按坐标附近创建白板私有想法卡片；都必须走 `useWhiteboardRadialMenu.runAction`，不得另写业务分支 |
-| 长按空白处 → 分组框 | `boardType='thought'` 的径向菜单右上槽位必须提供“分组”，在长按画布坐标附近直接创建空白分组框 |
+| 长按空白处 → 六槽径向菜单 | `boardType='thought'` / `boardType='warehouse'` / `boardType='panorama'` 必须都弹出同一组六槽径向菜单，菜单外观、滑动高亮、松手选择一致；禁止仓库白板另写两项菜单；业务动作按白板真相源落地 |
+| 长按空白处 → 添加卡片 | `boardType='thought'` / `boardType='warehouse'` / `boardType='panorama'` 都在当前视口/长按坐标附近创建白板私有想法卡片；都必须走 `useWhiteboardRadialMenu.runAction`，不得另写业务分支 |
+| 长按空白处 → 分组框 | `boardType='thought'` 与 `boardType='warehouse'` 的径向菜单右上槽位必须提供“分组”，在长按画布坐标附近直接创建空白分组框；`boardType='panorama'` 显示同一槽位但不创建普通分组 |
 | 白板内新建想法卡片 | 创建 `thoughts.parent_id=<boardId>` 的白板私有卡；只在当前白板显示，不进入想法首页/全局搜索 |
 | 白板内新建照片 | “照片/拍照”保存图片 URI 后创建带 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记的 image-only 白板私有卡；画布上必须直接显示照片本身，不显示“无题/日期”的普通想法模板；禁止把图片卡标记写进用户语义字段 `tag_label` |
 | 导入已有想法卡片 | 不改源想法 `parent_id`；只写 `board_thought_items` 投影坐标 |

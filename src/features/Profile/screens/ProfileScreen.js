@@ -112,27 +112,57 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           />
         </View>
 
-        {renderSectionHeader(t("settings.sections.coreFeatures", "核心功能"))}
+        {renderSectionHeader(t("settings.sections.reviewMuseums", "回望"))}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <ProfileMenuItem
             colors={COLORS}
-            icon="eye-outline"
-            title={t("settings.items.review", "回望")}
-            onPress={() => navigation.navigate("DataCenter")}
-            isLast={true}
+            icon="timer-outline"
+            title={t("settings.items.focusMuseum", "专注馆")}
+            onPress={() => navigation.navigate("DataCenter", { focusMuseumOnly: true })}
+          />
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="images-outline"
+            title={t("settings.items.albumMuseum", "相册馆")}
+            onPress={() => navigation.navigate("ReviewAlbumMuseum")}
+          />
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="bulb-outline"
+            title={t("settings.items.thoughtMuseum", "想法馆")}
+            onPress={() => navigation.navigate("ReviewThoughtMuseum")}
+          />
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="flag-outline"
+            title={t("settings.items.planningMuseum", "规划馆")}
+            onPress={() => navigation.navigate("ReviewPlanningMuseum")}
+          />
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="pricetag-outline"
+            title={t("settings.items.entityValueMuseum", "实体价值馆")}
+            onPress={() => navigation.navigate("EntityValueMuseum")}
+          />
+          <ProfileMenuItem
+            colors={COLORS}
+            icon="archive-outline"
+            title={t("settings.items.farewellMuseum", "旧物博物馆")}
+            onPress={() => navigation.navigate("Museum")}
+            isLast
           />
         </View>
 
-        {/* 仓库 · 未分类生命周期 */}
+        {/* 仓库 · 未分类移出规则 */}
         {renderSectionHeader(
-          t("settings.sections.warehouseLifecycle", "仓库 · 未分类生命周期"),
+          t("settings.sections.warehouseLifecycle", "仓库 · 未分类移出规则"),
         )}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>
           <ProfileMenuItem
             colors={COLORS}
             icon="hourglass-outline"
-            title={t("settings.items.sedimentCycle", "回收周期")}
-            value={t(sedimentValue, "永不")}
+            title={t("settings.items.sedimentCycle", "保留期限")}
+            value={t(sedimentValue, "永不移出")}
             hasArrow={true}
             onPress={() => {
               showActionSheetWithOptions(
@@ -144,10 +174,10 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
                     t("common.cancel", "取消"),
                   ],
                   cancelButtonIndex: SEDIMENT_OPTIONS.length,
-                  title: t("settings.sediment.sheetTitle", "未分类实体回收周期"),
+                  title: t("settings.sediment.sheetTitle", "未分类实体保留期限"),
                   message: t(
                     "settings.sediment.sheetMessage",
-                    "超过设定天数仍未归类的未分类实体，会自动进入回收站",
+                    "实体进入「未分类」后，超过保留期限仍未归类，会自动移出未分类，并进入回收站",
                   ),
                 },
                 async (idx) => {
@@ -161,7 +191,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
           <ProfileMenuItem
             colors={COLORS}
             icon="leaf-outline"
-            title={t("settings.items.itemRecycleBin", "查看实体回收站")}
+            title={t("settings.items.itemRecycleBin", "自动移出的实体")}
             onPress={() => navigation.navigate("RecycleBin", { initialFilter: "item" })}
             isLast={true}
           />

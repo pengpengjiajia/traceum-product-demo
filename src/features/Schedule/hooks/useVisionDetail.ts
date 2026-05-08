@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import {
   advanceGoalStage,
   addProject,
@@ -12,6 +13,7 @@ import {
   updatePlanDetails,
   updatePlanEndDate,
   updatePlanStartDate,
+  updatePlanStatus,
   updatePlanTitle,
   updateStage,
 } from "@shared/database";
@@ -40,6 +42,7 @@ export default function useVisionDetail({
   nativeStack = false,
 }: UseVisionDetailParams) {
   const navigation = useNavigation<NavigationLike>();
+  const { t } = useLanguage();
 
   const [title, setTitle] = useState("");
   const [primaryStage, setPrimaryStage] = useState<StageRecord | null>(null);
@@ -116,7 +119,10 @@ export default function useVisionDetail({
 
     const nextTitle = title.trim();
     if (!nextTitle) {
-      Alert.alert("提示", "标题不能为空");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.titleRequired", "标题不能为空"),
+      );
       setTitle(goal.title || "");
       return;
     }
@@ -129,7 +135,7 @@ export default function useVisionDetail({
     }
 
     setIsEditingTitle(false);
-  }, [goal, onUpdate, title]);
+  }, [goal, onUpdate, t, title]);
 
   const handleSaveGoalStartDate = useCallback(
     async (dateStr: string) => {
@@ -153,6 +159,16 @@ export default function useVisionDetail({
 
       setLocalEndDate(dateStr);
       await updatePlanEndDate(goal.id, dateStr);
+
+      // P1 铁律：把 end_date 从过去改到未来必须重置终态 status，
+      // 否则规划全景 FINAL_PLAN_STATUSES 过滤会隐藏该目标。
+      const today = getTodayDate();
+      const DONE_STATUSES = new Set(["done", "completed"]);
+      if (dateStr >= today && DONE_STATUSES.has(goal.status)) {
+        await updatePlanStatus(goal.id, "active");
+        (goal as any).status = "active";
+      }
+
       onUpdate && onUpdate();
       return true;
     },
@@ -215,7 +231,10 @@ export default function useVisionDetail({
 
     const nextTitle = stageTitle.trim();
     if (!nextTitle) {
-      Alert.alert("提示", "阶段名称不能为空");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.stageNameRequired", "阶段名称不能为空"),
+      );
       setStageTitle(stage.title || "默认阶段");
       setIsEditingStageTitle(false);
       return false;
@@ -238,7 +257,7 @@ export default function useVisionDetail({
 
     setIsEditingStageTitle(false);
     return true;
-  }, [ensurePrimaryStage, loadData, onUpdate, stageTitle]);
+  }, [ensurePrimaryStage, loadData, onUpdate, stageTitle, t]);
 
   const handleOpenThoughtTemplate = useCallback(() => {
     if (!goal) return;
@@ -296,15 +315,19 @@ export default function useVisionDetail({
   );
 
   const handleAddProject = useCallback(() => {
-    prompt("新建项目", "输入项目名称", async (text) => {
-      if (text && text.trim() && goal?.id) {
-        const primaryStage = await ensurePrimaryStage();
-        await addProject(goal.id, text.trim(), primaryStage?.id || null, "", null, null);
-        await loadData();
-        onUpdate && onUpdate();
-      }
-    });
-  }, [ensurePrimaryStage, goal, loadData, onUpdate]);
+    prompt(
+      t("planning.detail.newProject", "新建项目"),
+      t("planning.detail.enterProjectName", "输入项目名称"),
+      async (text) => {
+        if (text && text.trim() && goal?.id) {
+          const primaryStage = await ensurePrimaryStage();
+          await addProject(goal.id, text.trim(), primaryStage?.id || null, "", null, null);
+          await loadData();
+          onUpdate && onUpdate();
+        }
+      },
+    );
+  }, [ensurePrimaryStage, goal, loadData, onUpdate, t]);
 
   const runAdvanceStage = useCallback(
     async (carryOpenProjects: boolean) => {
@@ -318,7 +341,10 @@ export default function useVisionDetail({
       try {
         const nextStage = await advanceGoalStage(goal.id, { carryOpenProjects });
         if (!nextStage) {
-          Alert.alert("下一阶段失败", "当前阶段暂时无法完成迭代，请稍后重试。");
+          Alert.alert(
+            t("planning.detail.nextStageFailedTitle", "下一阶段失败"),
+            t("planning.detail.nextStageFailedMessage", "当前阶段暂时无法完成迭代，请稍后重试。"),
+          );
           return;
         }
 
@@ -329,7 +355,7 @@ export default function useVisionDetail({
         setIsAdvancingStage(false);
       }
     },
-    [goal, loadData, onUpdate],
+    [goal, loadData, onUpdate, t],
   );
 
   const handleAdvanceStage = useCallback(() => {
@@ -338,41 +364,47 @@ export default function useVisionDetail({
     }
 
     Alert.alert(
-      "下一阶段",
-      "当前阶段会归入历史，并创建一个新的当前阶段。未完成项目可以结转到新阶段，也可以留在历史阶段。",
+      t("planning.detail.nextStage", "下一阶段"),
+      t("planning.detail.nextStageConfirmMessage", "当前阶段会归入历史，并创建一个新的当前阶段。未完成项目可以结转到新阶段，也可以留在历史阶段。"),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "空阶段开始",
+          text: t("planning.detail.startWithEmptyStage", "空阶段开始"),
           onPress: () => {
             void runAdvanceStage(false);
           },
         },
         {
-          text: "结转未完成项目",
+          text: t("planning.detail.carryOpenProjects", "结转未完成项目"),
           onPress: () => {
             void runAdvanceStage(true);
           },
         },
       ],
     );
-  }, [goal, runAdvanceStage]);
+  }, [goal, runAdvanceStage, t]);
 
   const handleDeleteProject = useCallback(
     (projectId: string, projectTitle: string) => {
-      Alert.alert("删除项目", `确定删除「${projectTitle}」及其所有任务吗？`, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: async () => {
-            await deleteProject(projectId);
-            await loadData();
+      Alert.alert(
+        t("planning.detail.deleteProject", "删除项目"),
+        t("planning.detail.deleteProjectConfirm", "确定删除「{{title}}」及其所有任务吗？", {
+          title: projectTitle,
+        }),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          {
+            text: t("common.delete", "删除"),
+            style: "destructive",
+            onPress: async () => {
+              await deleteProject(projectId);
+              await loadData();
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
-    [loadData],
+    [loadData, t],
   );
 
   const handleMoreOptions = useCallback(() => {
@@ -380,36 +412,46 @@ export default function useVisionDetail({
 
     showActionSheetWithOptions(
       {
-        options: ["取消", "删除目标"],
+        options: [
+          t("common.cancel", "取消"),
+          t("planning.detail.deleteGoal", "删除目标"),
+        ],
         destructiveButtonIndex: 1,
         cancelButtonIndex: 0,
       },
       async (idx) => {
         if (idx === 1) {
-          Alert.alert("删除", "确定删除该目标及其所有数据吗？", [
-            { text: "取消" },
-            {
-              text: "删除",
-              style: "destructive",
-              onPress: async () => {
-                try {
-                  const deleted = await onDelete?.(goal.id);
-                  if (deleted === false) {
-                    return;
+          Alert.alert(
+            t("common.delete", "删除"),
+            t("planning.detail.deleteGoalConfirm", "确定删除该目标及其所有数据吗？"),
+            [
+              { text: t("common.cancel", "取消") },
+              {
+                text: t("common.delete", "删除"),
+                style: "destructive",
+                onPress: async () => {
+                  try {
+                    const deleted = await onDelete?.(goal.id);
+                    if (deleted === false) {
+                      return;
+                    }
+                    onUpdate && onUpdate();
+                    onClose && onClose();
+                  } catch (error) {
+                    console.error("delete goal failed:", error);
+                    Alert.alert(
+                      t("planning.detail.deleteActionFailedTitle", "删除失败"),
+                      t("planning.detail.deleteGoalFailedMessage", "无法删除该目标"),
+                    );
                   }
-                  onUpdate && onUpdate();
-                  onClose && onClose();
-                } catch (error) {
-                  console.error("delete goal failed:", error);
-                  Alert.alert("删除失败", "无法删除该目标");
-                }
+                },
               },
-            },
-          ]);
+            ],
+          );
         }
       },
     );
-  }, [goal, onClose, onDelete, onUpdate]);
+  }, [goal, onClose, onDelete, onUpdate, t]);
 
   return {
     title,

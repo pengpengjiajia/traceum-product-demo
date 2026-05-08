@@ -14,6 +14,7 @@ import * as Haptics from "expo-haptics";
 import { saveFocusSession } from "@shared/database";
 import { getSoulAttribute } from "@shared/theme/constants";
 import { COLOR } from "@shared/theme";
+import { useLanguage } from "@shared/i18n";
 import { getTodayDate } from "@shared/utils/date";
 import { POMODORO_PRESETS, formatTime } from "./FocusTimer.constants";
 import FocusTimerRunView from "./FocusTimerRunView";
@@ -32,6 +33,7 @@ const FocusTimer = ({
   onCheckIn,
   onComplete,
 }) => {
+  const { t } = useLanguage();
   const [phase, setPhase] = useState("setup");
   const [mode, setMode] = useState("countdown");
   const [targetMinutes, setTargetMinutes] = useState(25);
@@ -215,17 +217,25 @@ const FocusTimer = ({
       return;
     }
 
-    Alert.alert("退出专注？", "当前专注将不会被保存。", [
-      { text: "继续专注", style: "cancel" },
-      { text: "不保存", style: "destructive", onPress: resetAndClose },
-      {
-        text: "保存",
-        onPress: () => {
-          void saveAndCloseRef.current?.();
+    Alert.alert(
+      t("planning.focus.exitTitle", "退出专注？"),
+      t("planning.focus.exitMessage", "当前专注将不会被保存。"),
+      [
+        { text: t("planning.focus.continueFocus", "继续专注"), style: "cancel" },
+        {
+          text: t("planning.focus.discard", "不保存"),
+          style: "destructive",
+          onPress: resetAndClose,
         },
-      },
-    ]);
-  }, [resetAndClose]);
+        {
+          text: t("planning.focus.saveFocus", "保存"),
+          onPress: () => {
+            void saveAndCloseRef.current?.();
+          },
+        },
+      ],
+    );
+  }, [resetAndClose, t]);
 
   const saveAndClose = useCallback(async (durationOverride = null) => {
     if (isSavingRef.current) {
@@ -290,9 +300,12 @@ const FocusTimer = ({
     } catch (e) {
       console.error("[FocusTimer] saveAndClose failed:", e);
       isSavingRef.current = false;
-      Alert.alert("保存失败", "本次专注记录未能保存，请稍后重试。");
+      Alert.alert(
+        t("planning.detail.saveFailedTitle", "保存失败"),
+        t("planning.focus.saveFocusFailedMessage", "本次专注记录未能保存，请稍后重试。"),
+      );
     }
-  }, [selectedAction, onCheckIn, onComplete, pomodoroPreset, resetAndClose]);
+  }, [selectedAction, onCheckIn, onComplete, pomodoroPreset, resetAndClose, t]);
 
   useEffect(() => {
     saveAndCloseRef.current = saveAndClose;
@@ -316,8 +329,14 @@ const FocusTimer = ({
   const pomodoroLabel =
     mode === "pomodoro"
       ? pomodoroPhase === "work"
-        ? `第 ${currentSet}/${POMODORO_PRESETS[pomodoroPreset].sets} 组 · 专注`
-        : `第 ${currentSet}/${POMODORO_PRESETS[pomodoroPreset].sets} 组 · 休息`
+        ? t("planning.focus.pomodoroWorkLabel", "第 {{current}}/{{total}} 组 · 专注", {
+            current: currentSet,
+            total: POMODORO_PRESETS[pomodoroPreset].sets,
+          })
+        : t("planning.focus.pomodoroRestLabel", "第 {{current}}/{{total}} 组 · 休息", {
+            current: currentSet,
+            total: POMODORO_PRESETS[pomodoroPreset].sets,
+          })
       : null;
 
   const themeColor =

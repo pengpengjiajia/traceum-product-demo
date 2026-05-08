@@ -7,9 +7,10 @@ import { Image } from "expo-image";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
-import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import GraphView from "@shared/components/charts/GraphView";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import ZoomableImagePreviewModal from "@shared/components/ui/ZoomableImagePreviewModal";
+import { useLanguage } from "@shared/i18n";
 import {
   normalizeThoughtTagColor,
   normalizeThoughtTagLabel,
@@ -42,8 +43,11 @@ export default function BioDetailModals({
   setShowPlantMenu,
   plantAs,
 }) {
+  const { t } = useLanguage();
   const previewImageUri =
-    typeof previewImage === "string" ? previewImage : previewImage?.uri;
+    typeof previewImage === "string"
+      ? previewImage
+      : previewImage?.displayUri || previewImage?.uri;
   const canDeletePreviewImage =
     !!previewImageUri &&
     typeof previewImage === "object" &&
@@ -56,53 +60,29 @@ export default function BioDetailModals({
 
   const handleRequestDeletePreviewImage = useCallback(() => {
     if (!canDeletePreviewImage) return;
-    Alert.alert("删除图片", "确定删除这张图片？", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: onDeletePreviewImage,
-      },
-    ]);
-  }, [canDeletePreviewImage, onDeletePreviewImage]);
+    Alert.alert(
+      t("thoughts.editor.deleteImageTitle", "删除图片"),
+      t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
+      [
+        { text: t("common.cancel", "取消"), style: "cancel" },
+        {
+          text: t("common.delete", "删除"),
+          style: "destructive",
+          onPress: onDeletePreviewImage,
+        },
+      ],
+    );
+  }, [canDeletePreviewImage, onDeletePreviewImage, t]);
 
   return (
     <>
-      <Modal
+      <ZoomableImagePreviewModal
         visible={!!previewImageUri}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={handleClosePreviewImage}
-      >
-        <View style={styles.imageModalContainer}>
-          <Bounceable
-            style={styles.imageModalCloseArea}
-            onPress={handleClosePreviewImage}
-          >
-            {previewImageUri ? (
-              <Image
-                source={previewImageUri}
-                style={styles.fullScreenImage}
-                contentFit="contain"
-              />
-            ) : null}
-          </Bounceable>
-          {canDeletePreviewImage ? (
-            <GlassIconButton
-              style={styles.imageModalDeleteBtn}
-              onPress={handleRequestDeletePreviewImage}
-              icon="trash-outline"
-              iconColor="#FF453A"
-            />
-          ) : null}
-          <GlassIconButton
-            style={styles.imageModalCloseBtn}
-            onPress={handleClosePreviewImage}
-            icon="close"
-            iconColor="#FFF"
-          />
-        </View>
-      </Modal>
+        uri={previewImageUri}
+        onClose={handleClosePreviewImage}
+        onDelete={canDeletePreviewImage ? handleRequestDeletePreviewImage : null}
+        showCloseButton
+      />
 
       <CustomCalendarModal
         visible={isCalendarVisible}
@@ -112,7 +92,7 @@ export default function BioDetailModals({
           setDate(day);
           setIsCalendarVisible(false);
         }}
-        title="选择日期"
+        title={t("warehouse.detail.selectDate", "选择日期")}
       />
 
       <Modal
@@ -122,7 +102,9 @@ export default function BioDetailModals({
       >
         <SafeAreaView style={styles.miniGraphContainer}>
           <View style={styles.miniGraphHeader}>
-            <Text style={styles.miniGraphTitle}>关系图谱</Text>
+            <Text style={styles.miniGraphTitle}>
+              {t("thoughts.editor.relationshipGraph", "关系图谱")}
+            </Text>
             <ToolbarIconButton
               onPress={() => setIsMiniGraphVisible(false)}
               icon="close"
@@ -139,8 +121,15 @@ export default function BioDetailModals({
             ) : (
               <View style={styles.emptyGraphContainer}>
                 <Ionicons name="git-network-outline" size={48} color="#CCC" />
-                <Text style={styles.emptyGraphText}>暂无关联节点</Text>
-                <Text style={styles.emptyGraphHint}>使用 @ 关联其他想法或实体</Text>
+                <Text style={styles.emptyGraphText}>
+                  {t("thoughts.editor.noRelatedNodes", "暂无关联节点")}
+                </Text>
+                <Text style={styles.emptyGraphHint}>
+                  {t(
+                    "thoughts.editor.emptyGraphHint",
+                    "使用 @ 关联其他想法或实体",
+                  )}
+                </Text>
               </View>
             )}
           </View>
@@ -187,7 +176,9 @@ export default function BioDetailModals({
                 {selectedIterationLog.content}
               </Text>
             ) : (
-              <Text style={styles.iterationDetailEmpty}>（此版本无文字内容）</Text>
+              <Text style={styles.iterationDetailEmpty}>
+                {t("thoughts.editor.emptyIterationVersion", "（此版本无文字内容）")}
+              </Text>
             )}
 
             {Array.isArray(selectedIterationLog?.images) &&
@@ -246,24 +237,32 @@ export default function BioDetailModals({
             onPress={() => setShowPlantMenu(false)}
           />
           <View style={styles.cpSheet}>
-            <Text style={styles.pmTitle}>建立规划</Text>
+            <Text style={styles.pmTitle}>
+              {t("thoughts.editor.plantMenuTitle", "建立规划")}
+            </Text>
             <Bounceable style={styles.pmRow} onPress={() => plantAs("habit")}>
-              <Text style={styles.pmLabel}>行动</Text>
-              <Text style={styles.pmHint}>每日可打卡的习惯</Text>
+              <Text style={styles.pmLabel}>{t("domain.planTypes.habit", "行动")}</Text>
+              <Text style={styles.pmHint}>
+                {t("thoughts.editor.plantHabitHint", "每日可打卡的习惯")}
+              </Text>
             </Bounceable>
             <Bounceable style={styles.pmRow} onPress={() => plantAs("project")}>
-              <Text style={styles.pmLabel}>项目</Text>
-              <Text style={styles.pmHint}>有明确目标的任务</Text>
+              <Text style={styles.pmLabel}>{t("domain.planTypes.project", "项目")}</Text>
+              <Text style={styles.pmHint}>
+                {t("thoughts.editor.plantProjectHint", "有明确目标的任务")}
+              </Text>
             </Bounceable>
             <Bounceable style={styles.pmRowLast} onPress={() => plantAs("goal")}>
-              <Text style={styles.pmLabel}>长期目标</Text>
-              <Text style={styles.pmHint}>长期愿景</Text>
+              <Text style={styles.pmLabel}>{t("domain.planTypes.goal", "长期目标")}</Text>
+              <Text style={styles.pmHint}>
+                {t("thoughts.editor.plantGoalHint", "长期愿景")}
+              </Text>
             </Bounceable>
             <Bounceable
               style={styles.pmCancelBtn}
               onPress={() => setShowPlantMenu(false)}
             >
-              <Text style={styles.pmCancelText}>取消</Text>
+              <Text style={styles.pmCancelText}>{t("common.cancel", "取消")}</Text>
             </Bounceable>
           </View>
         </View>

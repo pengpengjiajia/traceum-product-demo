@@ -4,6 +4,8 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import styles from "../screens/HomeScreen.styles";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { getCategoryDisplayLabel } from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 /**
  * HomeModals
@@ -30,6 +32,8 @@ export default function HomeModals({
   handleMoveItem,
   COLORS,
 }) {
+  const { t } = useLanguage();
+
   return (
     <>
       {/* Stack Creation Modal */}
@@ -41,8 +45,10 @@ export default function HomeModals({
       >
         <View style={styles.modalContainer}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>创建卡片堆</Text>
-            <Text style={styles.modalSubtitle}>选择要归档的实体</Text>
+            <Text style={styles.modalTitle}>{t("warehouse.detail.createStack", "创建卡片堆")}</Text>
+            <Text style={styles.modalSubtitle}>
+              {t("warehouse.detail.selectEntitiesToArchive", "选择要归档的实体")}
+            </Text>
             <FlatList
               data={getAllItems()}
               keyExtractor={(item) => item.id}
@@ -78,10 +84,12 @@ export default function HomeModals({
                 onPress={() => setStackModalVisible(false)}
                 style={styles.modalBtnCancel}
               >
-                <Text style={styles.modalBtnTextInternal}>取消</Text>
+                <Text style={styles.modalBtnTextInternal}>{t("common.cancel", "取消")}</Text>
               </Bounceable>
               <Bounceable onPress={handleCreateStack} style={styles.modalBtnConfirm}>
-                <Text style={[styles.modalBtnTextInternal, { color: "#FFF" }]}>创建</Text>
+                <Text style={[styles.modalBtnTextInternal, { color: "#FFF" }]}>
+                  {t("common.create", "创建")}
+                </Text>
               </Bounceable>
             </View>
           </View>
@@ -106,20 +114,24 @@ export default function HomeModals({
               style={styles.menuOption}
               onPress={() => handleMenuAction("addSubColumn")}
             >
-              <Text style={styles.menuOptionText}>+ 增加子栏</Text>
+              <Text style={styles.menuOptionText}>
+                + {t("warehouse.detail.addSubColumn", "增加子栏")}
+              </Text>
             </Bounceable>
             <Bounceable
               style={styles.menuOption}
               onPress={() => handleMenuAction("stack")}
             >
-              <Text style={styles.menuOptionText}>组合到此栏</Text>
+              <Text style={styles.menuOptionText}>
+                {t("warehouse.detail.stackIntoColumn", "组合到此栏")}
+              </Text>
             </Bounceable>
             <Bounceable
               style={[styles.menuOption, { borderBottomWidth: 0 }]}
               onPress={() => handleMenuAction("delete")}
             >
               <Text style={[styles.menuOptionText, styles.menuOptionDestructive]}>
-                删除该栏
+                {t("warehouse.detail.deleteColumn", "删除该栏")}
               </Text>
             </Bounceable>
           </View>
@@ -135,7 +147,11 @@ export default function HomeModals({
       >
         <View style={styles.modalContainer}>
           <View style={[styles.modalContent, { maxHeight: "80%" }]}>
-            <Text style={styles.modalTitle}>移动 "{itemToMove?.title}" 到...</Text>
+            <Text style={styles.modalTitle}>
+              {t("warehouse.detail.moveToTitle", "移动 \"{{name}}\" 到...", {
+                name: itemToMove?.title || t("common.unnamed", "未命名"),
+              })}
+            </Text>
             <ScrollView style={{ width: "100%" }}>
               {categories.map((cat) => (
                 <View key={cat.id}>
@@ -150,7 +166,7 @@ export default function HomeModals({
                       }
                     }}
                   >
-                    <Text style={styles.modalCategoryTitle}>{cat.title}</Text>
+                    <Text style={styles.modalCategoryTitle}>{getCategoryDisplayLabel(cat, t)}</Text>
                     <Ionicons
                       name="chevron-forward"
                       size={16}
@@ -172,7 +188,9 @@ export default function HomeModals({
                         }}
                       >
                         <View style={styles.subCategoryIndicator} />
-                        <Text style={styles.modalSubCategoryTitle}>{sub.title}</Text>
+                        <Text style={styles.modalSubCategoryTitle}>
+                          {getCategoryDisplayLabel(sub, t)}
+                        </Text>
                         <Ionicons
                           name="chevron-forward"
                           size={14}
@@ -190,7 +208,7 @@ export default function HomeModals({
                 setItemToMove(null);
               }}
             >
-              <Text style={styles.modalBtnTextInternal}>取消</Text>
+              <Text style={styles.modalBtnTextInternal}>{t("common.cancel", "取消")}</Text>
             </Bounceable>
           </View>
         </View>

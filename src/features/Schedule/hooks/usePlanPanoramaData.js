@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getStagesByGoal } from "@shared/database/plans/stages";
+import { useLanguage } from "@shared/i18n";
 import { buildPlanPanoramaGroups } from "../utils/buildPlanPanoramaGroups";
 
 export default function usePlanPanoramaData({ plans, scope, dateStr }) {
+  const { t } = useLanguage();
   const [stagesMap, setStagesMap] = useState({});
 
   const goals = useMemo(
@@ -44,7 +46,7 @@ export default function usePlanPanoramaData({ plans, scope, dateStr }) {
   }, [loadStages]);
 
   return useMemo(
-    () => buildPlanPanoramaGroups({ plans, stagesMap, scope, dateStr }),
-    [dateStr, plans, scope, stagesMap],
+    () => buildPlanPanoramaGroups({ plans, stagesMap, scope, dateStr, t }),
+    [dateStr, plans, scope, stagesMap, t],
   );
 }

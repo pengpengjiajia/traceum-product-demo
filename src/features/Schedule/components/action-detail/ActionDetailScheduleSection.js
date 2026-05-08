@@ -9,6 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import SelectionPill from "@shared/components/ui/SelectionPill";
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
 import {
   updatePlanFrequency,
@@ -17,20 +18,14 @@ import {
 import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
 
-const FREQ_OPTIONS = [
-  { label: "每日", value: "daily" },
-  { label: "每周", value: "weekly" },
-  { label: "间隔", value: "interval" },
-];
-
 const WEEK_OPTIONS = [
-  { label: "日", value: "0" },
-  { label: "一", value: "1" },
-  { label: "二", value: "2" },
-  { label: "三", value: "3" },
-  { label: "四", value: "4" },
-  { label: "五", value: "5" },
-  { label: "六", value: "6" },
+  { labelKey: "schedule.weekdays.sun", fallback: "日", value: "0" },
+  { labelKey: "schedule.weekdays.mon", fallback: "一", value: "1" },
+  { labelKey: "schedule.weekdays.tue", fallback: "二", value: "2" },
+  { labelKey: "schedule.weekdays.wed", fallback: "三", value: "3" },
+  { labelKey: "schedule.weekdays.thu", fallback: "四", value: "4" },
+  { labelKey: "schedule.weekdays.fri", fallback: "五", value: "5" },
+  { labelKey: "schedule.weekdays.sat", fallback: "六", value: "6" },
 ];
 
 const configureLinearExpansion = () => {
@@ -51,6 +46,7 @@ const configureLinearExpansion = () => {
 };
 
 const ActionDetailScheduleSection = ({ detail }) => {
+  const { t } = useLanguage();
   const {
     ac,
     styles,
@@ -98,7 +94,12 @@ const ActionDetailScheduleSection = ({ detail }) => {
     ? `${
         isCreateMode ? fallbackStartTime : currentStartTime || fallbackStartTime
       } - ${isCreateMode ? fallbackEndTime : currentEndTime || fallbackEndTime}`
-    : "未设定";
+    : t("planning.detail.unset", "未设置");
+  const frequencyOptions = [
+    { label: t("planning.detail.daily", "每日"), value: "daily" },
+    { label: t("planning.detail.weekly", "每周"), value: "weekly" },
+    { label: t("planning.detail.interval", "间隔"), value: "interval" },
+  ];
   const toggleDateSection = () => {
     configureLinearExpansion();
     setShowDateSection(!showDateSection);
@@ -139,7 +140,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
           onToggle={toggleDateSection}
           onPressStart={() => setShowStartDatePicker(true)}
           onPressEnd={() => setShowEndDatePicker(true)}
-          emptyText="未设置"
+          emptyText={t("planning.detail.unset", "未设置")}
         />
 
         <Bounceable
@@ -152,7 +153,14 @@ const ActionDetailScheduleSection = ({ detail }) => {
             color={ac.text2}
             style={styles.detailIcon}
           />
-          <Text style={styles.detailLabel}>时间</Text>
+          <Text
+            style={styles.detailLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            {t("planning.detail.time", "时间")}
+          </Text>
           <Text
             style={[styles.detailValue, { color: timeEnabled ? ac.text1 : ac.text3 }]}
             numberOfLines={1}
@@ -179,7 +187,14 @@ const ActionDetailScheduleSection = ({ detail }) => {
             color={ac.text2}
             style={styles.detailIcon}
           />
-          <Text style={styles.detailLabel}>频率</Text>
+          <Text
+            style={styles.detailLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            {t("planning.detail.frequency", "频率")}
+          </Text>
           <Text
             style={[
               styles.detailValue,
@@ -189,7 +204,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
             adjustsFontSizeToFit
             minimumFontScale={0.86}
           >
-            {freqEnabled ? getDetailedFreqText() : "未设定"}
+            {freqEnabled ? getDetailedFreqText() : t("planning.detail.unset", "未设置")}
           </Text>
           <Ionicons
             name={isEditingFreq ? "chevron-up" : "chevron-forward"}
@@ -203,7 +218,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
           <View style={styles.frequencySubSection}>
             <View style={styles.frequencyTypeRow}>
               <View style={styles.frequencyChoiceRow}>
-                {FREQ_OPTIONS.map((option) => (
+                {frequencyOptions.map((option) => (
                   <SelectionPill
                     key={option.value}
                     label={option.label}
@@ -218,7 +233,6 @@ const ActionDetailScheduleSection = ({ detail }) => {
 
             {tempFreqType === "weekly" && (
               <View style={styles.frequencySubRow}>
-                <Text style={[styles.frequencySubLabel, { color: ac.text2 }]}>星期</Text>
                 <View style={styles.weekRow}>
                   {WEEK_OPTIONS.map((day) => {
                     const selected = tempFreqValue
@@ -229,7 +243,7 @@ const ActionDetailScheduleSection = ({ detail }) => {
                     return (
                       <SelectionPill
                         key={day.value}
-                        label={day.label}
+                        label={t(day.labelKey, day.fallback)}
                         selected={selected}
                         isDark={ac.isDark}
                         onPress={() => {
@@ -265,9 +279,13 @@ const ActionDetailScheduleSection = ({ detail }) => {
 
             {tempFreqType === "interval" && (
               <View style={styles.frequencySubRow}>
-                <Text style={[styles.frequencySubLabel, { color: ac.text2 }]}>间隔</Text>
+                <Text style={[styles.frequencySubLabel, { color: ac.text2 }]}>
+                  {t("planning.detail.interval", "间隔")}
+                </Text>
                 <View style={styles.intervalRow}>
-                  <Text style={[styles.intervalText, { color: ac.text1 }]}>每</Text>
+                  <Text style={[styles.intervalText, { color: ac.text1 }]}>
+                    {t("planning.detail.every", "每")}
+                  </Text>
                   <TextInput
                     style={styles.intervalInput}
                     value={tempFreqValue}
@@ -296,7 +314,9 @@ const ActionDetailScheduleSection = ({ detail }) => {
                     placeholderTextColor={ac.text3}
                     maxLength={3}
                   />
-                  <Text style={[styles.intervalText, { color: ac.text1 }]}>天</Text>
+                  <Text style={[styles.intervalText, { color: ac.text1 }]}>
+                    {t("planning.detail.days", "天")}
+                  </Text>
                 </View>
               </View>
             )}
@@ -307,15 +327,15 @@ const ActionDetailScheduleSection = ({ detail }) => {
           contentStyle={styles.detailRowNoBorder}
           onPress={() => {
             prompt(
-              "设置地点",
-              "请输入行动地点",
+              t("planning.detail.setLocation", "设置地点"),
+              t("planning.detail.enterActionLocation", "请输入行动地点"),
               [
                 {
-                  text: "取消",
+                  text: t("common.cancel", "取消"),
                   style: "cancel",
                 },
                 {
-                  text: "确定",
+                  text: t("common.confirm", "确定"),
                   onPress: async (text) => {
                     const nextLocation = typeof text === "string" ? text.trim() : "";
                     setLocationText(nextLocation);
@@ -337,8 +357,17 @@ const ActionDetailScheduleSection = ({ detail }) => {
             color={ac.text3}
             style={styles.detailIcon}
           />
-          <Text style={styles.detailLabel}>地点</Text>
-          <Text style={styles.detailValue}>{locationText || "未设置"}</Text>
+          <Text
+            style={styles.detailLabel}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.82}
+          >
+            {t("planning.detail.location", "地点")}
+          </Text>
+          <Text style={styles.detailValue}>
+            {locationText || t("planning.detail.unset", "未设置")}
+          </Text>
           <Ionicons
             name="chevron-forward"
             size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}

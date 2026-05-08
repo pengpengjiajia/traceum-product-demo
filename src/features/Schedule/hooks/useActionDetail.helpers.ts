@@ -9,6 +9,12 @@ type TotalTimesParams = {
   frequencyValue: string;
 };
 
+type TranslateFn = (
+  key: string,
+  fallback?: string,
+  params?: Record<string, unknown>,
+) => string;
+
 export const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
@@ -32,29 +38,48 @@ export const parseImageList = (rawImages: string | null | undefined): string[] =
   }
 };
 
-export const buildDetailedFreqText = (type: string, value: string) => {
-  if (type === "none") return "未设定";
-  if (type === "daily") return "每日";
-  if (type === "interval") return `每 ${value} 天`;
+export const buildDetailedFreqText = (
+  type: string,
+  value: string,
+  t?: TranslateFn,
+) => {
+  const translate = t ?? ((key: string, fallback?: string) => fallback ?? key);
+
+  if (type === "none") return translate("planning.detail.unset", "未设置");
+  if (type === "daily") return translate("planning.detail.daily", "每日");
+  if (type === "interval") {
+    return value
+      ? `${translate("planning.detail.every", "每")} ${value} ${translate(
+          "planning.detail.days",
+          "天",
+        )}`
+      : translate("planning.detail.interval", "间隔");
+  }
   if (type === "weekly") {
-    if (!value) return "每周";
+    if (!value) return translate("planning.detail.weekly", "每周");
     const dayMap: Record<string, string> = {
-      "0": "日",
-      "1": "一",
-      "2": "二",
-      "3": "三",
-      "4": "四",
-      "5": "五",
-      "6": "六",
+      "0": translate("schedule.weekdays.sun", "日"),
+      "1": translate("schedule.weekdays.mon", "一"),
+      "2": translate("schedule.weekdays.tue", "二"),
+      "3": translate("schedule.weekdays.wed", "三"),
+      "4": translate("schedule.weekdays.thu", "四"),
+      "5": translate("schedule.weekdays.fri", "五"),
+      "6": translate("schedule.weekdays.sat", "六"),
     };
-    const days = value
+    const dayLabels = value
       .split(",")
       .map((day) => dayMap[day])
-      .filter(Boolean)
-      .join("、");
-    return `周${days}`;
+      .filter(Boolean);
+
+    if (dayLabels.length === 0) {
+      return translate("planning.detail.weekly", "每周");
+    }
+
+    return translate("planning.detail.weeklyWithDays", "周{{days}}", {
+      days: dayLabels.join(translate("planning.detail.weekdaySeparator", "、")),
+    });
   }
-  return "未设定";
+  return translate("planning.detail.unset", "未设置");
 };
 
 export const calculateTotalTimesFromRange = ({

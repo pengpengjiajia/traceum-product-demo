@@ -148,32 +148,40 @@ export default function useActionDurationScrub({
     const minutes = currentMinutesRef.current;
     setIsScrubbing(false);
 
-    if (minutes > 0) {
+    if (minutes <= 0) {
       try {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        const commitResult = await onEnergyFill?.(action.id, minutes, action);
-        if (commitResult === false || commitResult?.cancelled) {
-          setDisplayMinutes(0);
-          setScrubRatio(0);
-          return;
-        }
-        setCommitFeedbackVisible(true);
-        commitFeedbackFade.setValue(1);
-        Animated.timing(commitFeedbackFade, {
-          toValue: 0,
-          duration: COMMIT_FEEDBACK_FADE_MS,
-          useNativeDriver: false,
-        }).start(() => {
-          setCommitFeedbackVisible(false);
-          setDisplayMinutes(0);
-          setScrubRatio(0);
-        });
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        await onEnergyFill?.(action.id, 0, action);
       } catch (error) {
-        console.error("Action duration scrub commit failed:", error);
+        console.error("Action duration scrub cancel failed:", error);
+      } finally {
+        setDisplayMinutes(0);
+        setScrubRatio(0);
       }
-    } else {
-      setDisplayMinutes(0);
-      setScrubRatio(0);
+      return;
+    }
+
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      const commitResult = await onEnergyFill?.(action.id, minutes, action);
+      if (commitResult === false || commitResult?.cancelled) {
+        setDisplayMinutes(0);
+        setScrubRatio(0);
+        return;
+      }
+      setCommitFeedbackVisible(true);
+      commitFeedbackFade.setValue(1);
+      Animated.timing(commitFeedbackFade, {
+        toValue: 0,
+        duration: COMMIT_FEEDBACK_FADE_MS,
+        useNativeDriver: false,
+      }).start(() => {
+        setCommitFeedbackVisible(false);
+        setDisplayMinutes(0);
+        setScrubRatio(0);
+      });
+    } catch (error) {
+      console.error("Action duration scrub commit failed:", error);
     }
   }, [action, commitFeedbackFade, onEnergyFill, onScrollLock, setScrubRatio, suppressPressForGesture]);
 

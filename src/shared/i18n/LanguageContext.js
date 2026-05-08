@@ -24,7 +24,7 @@ const LanguageContext = createContext({
   languageOptions: LANGUAGE_OPTIONS,
   isReady: false,
   setLanguageMode: async () => {},
-  t: (key, fallback) => fallback ?? key,
+  t: (key, fallback, params) => interpolate(fallback ?? key, params),
 });
 
 function normalizeMode(mode) {

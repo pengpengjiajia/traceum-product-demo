@@ -25,6 +25,7 @@ export const SCREEN_NAMES = Object.freeze({
   ThoughtPile: { product: "想法堆", formal: "想法堆页" },
   Whiteboard: { product: "白板", formal: "白板页" },
   DataCenter: { product: "回望", formal: "回望页" },
+  ReviewAlbumMuseum: { product: "相册馆", formal: "相册馆页" },
   ReviewThoughtMuseum: { product: "想法馆", formal: "想法馆页" },
   ReviewPlanningMuseum: { product: "规划馆", formal: "规划馆页" },
   RecycleBin: { product: "回收站", formal: "回收站页" },

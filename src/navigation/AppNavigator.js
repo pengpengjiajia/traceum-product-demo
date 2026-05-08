@@ -52,6 +52,22 @@ const featureRoutes = [
   ...scheduleRoutes,
 ];
 
+function getLocalizedFeatureOptions(route, translate) {
+  const localizedTitle = getScreenProductName(route.name, translate);
+
+  if (typeof route.options === "function") {
+    return (props) => ({
+      ...route.options(props),
+      title: localizedTitle,
+    });
+  }
+
+  return {
+    ...route.options,
+    title: localizedTitle,
+  };
+}
+
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 const APP_TAB_ICON = require("../../assets/icon.png");
@@ -478,7 +494,7 @@ export default function AppNavigator() {
                 key={route.name}
                 name={route.name}
                 component={route.component}
-                options={route.options}
+                options={getLocalizedFeatureOptions(route, t)}
               />
             ))}
           </Stack.Navigator>

@@ -14,6 +14,7 @@ import { saveFocusSession } from '@shared/database';
 import { durationStyles } from './DaseinView.styles';
 import BottomSheet from '@shared/components/ui/BottomSheet';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { useLanguage } from '@shared/i18n/LanguageContext';
 
 const DurationPickerModal = React.memo(({
     visible,
@@ -21,6 +22,7 @@ const DurationPickerModal = React.memo(({
     onClose,         // skip/dismiss
     onComplete,      // after confirm
 }) => {
+    const { t } = useLanguage();
     const [selectedMinutes, setSelectedMinutes] = useState(0);
     const sliderTrackRef = useRef(null);
     const durationSliderWidth = useRef(0);
@@ -71,10 +73,10 @@ const DurationPickerModal = React.memo(({
             <View style={{ backgroundColor: '#1C1C1E', flex: 1, paddingHorizontal: 24, paddingBottom: 40 }}>
                 <View style={durationStyles.handle} />
 
-                <Text style={durationStyles.label}>实际投入</Text>
+                <Text style={durationStyles.label}>{t('schedule.duration.actualInput', '实际投入')}</Text>
                 <View style={durationStyles.valueRow}>
                     <Text style={durationStyles.valueNum}>{selectedMinutes}</Text>
-                    <Text style={durationStyles.valueUnit}>分钟</Text>
+                    <Text style={durationStyles.valueUnit}>{t('common.minutes', '分钟')}</Text>
                 </View>
 
                 <View
@@ -101,7 +103,7 @@ const DurationPickerModal = React.memo(({
                 </View>
 
                 <Bounceable onPress={handleConfirm} contentStyle={durationStyles.confirmBtn}>
-                    <Text style={durationStyles.confirmBtnText}>记录</Text>
+                    <Text style={durationStyles.confirmBtnText}>{t('schedule.duration.record', '记录')}</Text>
                 </Bounceable>
             </View>
         </BottomSheet>

@@ -1,4 +1,4 @@
-# 减熵 App — iOS First Release Master Plan
+# Traceum — iOS First Release Master Plan
 
 > 最后更新：2026-04-21
 > 用途：把当前主目标正式切换为 **iOS 先完整开发、先封版、先上架**，并把 Android 降级为“不阻塞 iOS 的平台对齐工程”。
@@ -368,6 +368,6 @@ Android 当前不是主目标，但也不是放弃维护。
 
 ## 11. 当前正式执行口径
 
-从 2026-04-21 起，减熵 App 的当前执行口径正式改为：
+从 2026-04-21 起，Traceum 的当前执行口径正式改为：
 
 > **iOS 先完整开发、先封版、先上架；Android 以后通过平台层对齐 iOS，而不是继续反向主导产品开发。**

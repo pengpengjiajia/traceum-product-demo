@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import FloatingGlassPill from "@shared/components/ui/FloatingGlassPill";
+import { getWhiteboardDisplayTitle } from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const HEADER_CONTROL_SIZE = 40;
 const HEADER_CONTROL_ICON_SIZE = 22;
@@ -25,14 +27,14 @@ const HeaderActionButton = React.memo(({ icon, iconColor, onPress, accessibility
 
 HeaderActionButton.displayName = "HeaderActionButton";
 
-const getBoardMeta = (boardType, boardTitle) => {
+const getBoardMeta = (boardType, boardTitle, t) => {
   if (boardType === "panorama" || boardType === "legacy_goal") {
-    return { icon: "map-outline", title: "规划空间" };
+    return { icon: "map-outline", title: getWhiteboardDisplayTitle(boardType, boardTitle, t) };
   }
   if (boardType === "warehouse") {
-    return { icon: "grid-outline", title: boardTitle || "未分类" };
+    return { icon: "grid-outline", title: getWhiteboardDisplayTitle(boardType, boardTitle, t) };
   }
-  return { icon: "easel-outline", title: boardTitle || "白板" };
+  return { icon: "easel-outline", title: getWhiteboardDisplayTitle(boardType, boardTitle, t) };
 };
 
 export default function WhiteboardHeader({
@@ -50,7 +52,8 @@ export default function WhiteboardHeader({
   onCreateGroup,
   onDeleteSelected,
 }) {
-  const { icon, title } = getBoardMeta(boardType, boardTitle);
+  const { t } = useLanguage();
+  const { icon, title } = getBoardMeta(boardType, boardTitle, t);
   const accent = boardType === "panorama" || boardType === "legacy_goal"
     ? "#0A84FF"
     : ac.text2;
@@ -59,7 +62,9 @@ export default function WhiteboardHeader({
   const hasSelectionAction = showGroupAction || showDeleteAction;
   const actionIconColor = ac.text1;
   const editIcon = editMode ? "checkmark" : "create-outline";
-  const editAccessibilityLabel = editMode ? "完成编辑" : "进入编辑模式";
+  const editAccessibilityLabel = editMode
+    ? t("whiteboard.accessibility.finishEditing", "完成编辑")
+    : t("whiteboard.accessibility.enterEditMode", "进入编辑模式");
 
   return (
     <View
@@ -114,7 +119,7 @@ export default function WhiteboardHeader({
               onPress={onCreateGroup}
               icon="albums-outline"
               iconColor={actionIconColor}
-              accessibilityLabel="创建分组"
+              accessibilityLabel={t("whiteboard.accessibility.createGroup", "创建分组")}
             />
           )}
           {showDeleteAction && (
@@ -122,7 +127,7 @@ export default function WhiteboardHeader({
               onPress={onDeleteSelected}
               icon="trash-outline"
               iconColor={actionIconColor}
-              accessibilityLabel="删除选中内容"
+              accessibilityLabel={t("whiteboard.accessibility.deleteSelected", "删除选中内容")}
             />
           )}
         </FloatingGlassPill>

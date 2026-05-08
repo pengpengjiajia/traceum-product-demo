@@ -81,16 +81,18 @@
 - 空白区长按若保留，双端都应弹出圆形径向菜单；它是新增/导入/便签/图片动作入口，不能变成 Android 或 iOS 的独占主入口。
 - 空白区长按弹出径向菜单后，手指不松开继续滑动必须高亮目标圆形项；选中项变化或直接点选时触发一次轻量 selection haptic；松手时菜单必须自动收回，若命中目标项才调用同一 `runAction` 执行该新增动作；系统中断只收回菜单，不执行新增动作。
 - 径向菜单高亮态只能使用黑白灰，不使用紫色强调；震动反馈必须集中在径向菜单状态 hook 中，不能散落到每个视觉按钮组件。
-- thought 与 panorama 白板空白长按都必须复用同一组六槽径向菜单：“卡片 / 便签 / 照片 / 拍照 / 导入 / 分组”；菜单外观、滑动高亮、松手选择一致，业务动作按各自真相源落地。
-- thought 白板径向菜单必须包含“分组”槽位，用于在长按坐标附近直接创建空白分组框；panorama 可显示同一槽位，但只能提示规划空间不使用分组框，不得手动新建普通分组。
+- thought / warehouse / panorama 白板空白长按都必须复用同一组六槽径向菜单：“卡片 / 便签 / 照片 / 拍照 / 导入 / 分组”；菜单外观、滑动高亮、松手选择一致，业务动作按各自真相源落地；禁止仓库白板另起“便签 / 导入实体”两项菜单。
+- thought / warehouse 白板径向菜单必须包含“分组”槽位，用于在长按坐标附近直接创建空白分组框；panorama 可显示同一槽位，但只能提示规划空间不使用分组框，不得手动新建普通分组。
 - 导入卡片弹窗输入搜索词后必须调用 @ 提及同源的 `searchMentionCandidates(query)`，覆盖想法、实体和规划节点，并保留 `MENTION_SEARCH_DEBOUNCE_MS=120` 防抖与旧请求丢弃；弹窗只保留一个全局搜索框，空搜索不展示默认列表、不加载默认想法、不显示 Tab / 类型筛选横条，搜索框不显示 placeholder 文案；键盘避让只交给共享 `BottomSheet` 壳层，`ImportCardModal` 禁止再监听 `Keyboard.addListener` 或维护 `keyboardHeight` 二次改高度；结果只允许导入 thought / item / goal / project / habit，stage / category 不作为普通白板卡片导入。panorama 中 Action 不作为独立卡片，只随当前 Project 内嵌显示。键盘弹起时结果列表必须保留稳定可见高度，不能出现“搜到了但列表被弹层/键盘坍缩掉”的假空结果。
 - 导入必须落到当前白板实际会读取的投影：thought 走 `board_thought_items`，item 走 `board_item_items`，普通白板 plan 走 `plans.board_parent_id`，panorama 的当前 goal/project 走 `planning_board_items`；禁止出现“弹窗可选中但当前白板不显示”的假成功。
-- thought / panorama 白板的“照片/拍照”动作必须直接生成可视照片卡；创建时必须写入 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记，渲染时通过 `isWhiteboardImageOnlyCard` 强制显示照片本身，不能靠标题/正文为空来猜，也不能显示成“无题/日期”的普通想法模板；禁止把图片卡标记写进用户语义字段 `tag_label`。
+- thought / warehouse / panorama 白板的“照片/拍照”动作必须直接生成可视照片卡；创建时必须写入 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记，渲染时通过 `isWhiteboardImageOnlyCard` 强制显示照片本身，不能靠标题/正文为空来猜，也不能显示成“无题/日期”的普通想法模板；禁止把图片卡标记写进用户语义字段 `tag_label`。
 - 编辑模式必须由右侧编辑按钮进入；进入后显示连接端口、连线端点和选中/分组/删除工具。
 - `boardType='panorama'` 的编辑模式允许移动、缩放、连接当前规划节点和普通白板本地卡片；不得删除规划卡片或手动创建普通分组，相关规划数据调整必须回到规划列表。
+- 编辑模式批量删除选中卡片时必须逐个 `await` 删除，禁止 `Promise.all` 并发删除；`deleteThought` 内部有事务，并发事务会导致 SQLite 报 `cannot start a transaction within a transaction` 或 `cannot rollback - no transaction is active`，从而只删一部分卡片。
 - thought / entity / plan 卡片和分组框都必须使用同一套端口拖拽链路；分组框节点 ID 固定为 `group_<board_groups.id>`。
 - 同一个 thought / entity / plan / group 节点允许同时连向多个不同目标；从已有连线的 source 端点继续拖到新卡片时必须新增分支，不能替换掉原连线。
 - 仓库白板的实体和实体之间也必须能连接；`getBoardLinks(boardId, categoryId)` 必须按当前分类/未分类画布实际可见实体集合过滤，不能只靠 `categories.board_id` 推断，否则未分类实体互连会创建后读不回。
+- 仓库白板有二级分类时，初始化必须先为子分类创建 `board_groups.category_id` 分组，再用 `board_id + category_id` 给实体补坐标；兼容迁移必须补齐旧库缺失的 `board_groups.category_id` / `stage_id`，禁止只在新库 DDL 中声明字段。
 
 ### 分组框
 

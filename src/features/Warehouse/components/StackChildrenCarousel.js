@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { GLASS, TOOLBAR_ICON } from "@shared/theme";
+import { useLanguage } from "@shared/i18n";
 import styles from "../screens/AddItemScreen.styles";
 
 const CHILD_CARD_SIZE = 90;
@@ -16,13 +17,17 @@ export default function StackChildrenCarousel({
   handleUpdateChild,
   handleRemoveChild,
 }) {
+  const { t } = useLanguage();
+
   if (!stackChildren.length) return null;
 
   return (
     <View style={{ marginBottom: 16, marginTop: 4 }}>
       <View style={{ paddingHorizontal: 12, marginBottom: 12 }}>
         <Text style={[styles.sectionHeading, { marginBottom: 0 }]}>
-          组合内容（{stackChildren.length}）
+          {t("warehouse.detail.stackContent", "组合内容（{{count}}）", {
+            count: stackChildren.length,
+          })}
         </Text>
       </View>
       <FlatList
@@ -42,20 +47,26 @@ export default function StackChildrenCarousel({
             onPress={() => {
               navigation.push("AddItem", {
                 item: child,
-                categoryTitle: "实体详情",
+                categoryTitle: t("warehouse.detail.entityDetail", "实体详情"),
                 onSave: handleUpdateChild,
                 onDelete: () => handleRemoveChild(child.id),
               });
             }}
             onLongPress={() => {
-              Alert.alert("移除实体", `将 "${child.title}" 从组合中移除？`, [
-                { text: "取消", style: "cancel" },
-                {
-                  text: "移除",
-                  style: "destructive",
-                  onPress: () => handleRemoveChild(child.id),
-                },
-              ]);
+              Alert.alert(
+                t("warehouse.detail.removeEntity", "移除实体"),
+                t("warehouse.detail.removeFromGroupMessage", "将「{{name}}」从组合中移除？", {
+                  name: child.title || t("common.unnamed", "未命名"),
+                }),
+                [
+                  { text: t("common.cancel", "取消"), style: "cancel" },
+                  {
+                    text: t("warehouse.detail.remove", "移除"),
+                    style: "destructive",
+                    onPress: () => handleRemoveChild(child.id),
+                  },
+                ],
+              );
             }}
           >
             <View

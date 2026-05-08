@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import { SHADOW } from "@shared/theme";
 import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 
@@ -23,6 +24,7 @@ export default function ItemIdentitySection({
   secondaryTextColor,
 }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const colors = theme.colors;
 
   const titleColor = colors.primaryText;
@@ -53,7 +55,7 @@ export default function ItemIdentitySection({
       <View style={styles.headerBlock}>
         <TextInput
           style={[styles.titleInput, { color: titleColor }]}
-          placeholder="输入实体名称"
+          placeholder={t("warehouse.detail.namePlaceholder", "输入实体名称")}
           placeholderTextColor={mutedTextColor}
           value={name}
           onChangeText={(text) => {
@@ -78,7 +80,7 @@ export default function ItemIdentitySection({
               <TextInput
                 ref={subtitleInputRef}
                 style={[styles.subtitleInput, { color: subtitleColor }]}
-                placeholder="一句短语描述..."
+                placeholder={t("warehouse.detail.subtitlePlaceholder", "一句短语描述...")}
                 placeholderTextColor={mutedTextColor}
                 value={subtitle}
                 onChangeText={setSubtitle}
@@ -166,7 +168,9 @@ export default function ItemIdentitySection({
             ) : (
               <View style={styles.uploadPlaceholder}>
                 <Text style={[styles.uploadPlus, { color: mutedTextColor }]}>+</Text>
-                <Text style={[styles.uploadText, { color: mutedTextColor }]}>上传照片</Text>
+                <Text style={[styles.uploadText, { color: mutedTextColor }]}>
+                  {t("warehouse.detail.uploadPhoto", "上传照片")}
+                </Text>
               </View>
             )}
           </Bounceable>

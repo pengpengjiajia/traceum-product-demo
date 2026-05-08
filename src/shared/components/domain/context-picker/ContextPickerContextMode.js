@@ -242,6 +242,7 @@ const buildActionProjectSections = ({
   visionGroups,
   orphanProjects,
   projects = [],
+  t,
 }) => {
   const sections = [];
   const seenProjectIds = new Set();
@@ -251,7 +252,7 @@ const buildActionProjectSections = ({
       sections,
       seenProjectIds,
       "orphan-projects",
-      "独立项目",
+      t("planning.detail.standaloneProjects", "独立项目"),
       orphanProjects,
     );
   }
@@ -288,7 +289,9 @@ const buildActionProjectSections = ({
     sections,
     seenProjectIds,
     "ungrouped-projects",
-    sections.length > 0 ? "其他项目" : "项目",
+    sections.length > 0
+      ? t("planning.detail.otherProjects", "其他项目")
+      : t("domain.planTypes.project", "项目"),
     ungroupedProjects,
   );
 
@@ -301,16 +304,23 @@ const ActionProjectOnlyMode = ({
   orphanProjects,
   selectedId,
   styles,
+  t,
   onSelect,
 }) => {
   const sections = buildActionProjectSections({
     visionGroups,
     orphanProjects,
     projects,
+    t,
   });
 
   if (sections.length === 0) {
-    return <PlanContextEmptyState label="暂无项目" styles={styles} />;
+    return (
+      <PlanContextEmptyState
+        label={t("planning.detail.noProjects", "暂无项目")}
+        styles={styles}
+      />
+    );
   }
 
   return (
@@ -338,10 +348,16 @@ const ProjectGoalOnlyMode = ({
   visionGroups,
   selectedId,
   styles,
+  t,
   onSelect,
 }) => {
   if (visionGroups.length === 0) {
-    return <PlanContextEmptyState label="暂无长期目标" styles={styles} />;
+    return (
+      <PlanContextEmptyState
+        label={t("planning.detail.noGoals", "暂无长期目标")}
+        styles={styles}
+      />
+    );
   }
 
   return (
@@ -366,15 +382,23 @@ const ProjectGoalOnlyMode = ({
 const LinkActionOnlyMode = ({
   orphanActions = [],
   styles,
+  t,
   onSelect,
 }) => {
   if (orphanActions.length === 0) {
-    return <PlanContextEmptyState label="暂无可关联行动" styles={styles} />;
+    return (
+      <PlanContextEmptyState
+        label={t("planning.detail.noLinkableActions", "暂无可关联行动")}
+        styles={styles}
+      />
+    );
   }
 
   return (
     <View style={styles.contextSection}>
-      <Text style={styles.contextSectionTitle}>可关联行动</Text>
+      <Text style={styles.contextSectionTitle}>
+        {t("planning.detail.availableActions", "可关联行动")}
+      </Text>
       {orphanActions.map((action) => (
         <PlanContextSelectionRow
           key={action.id}
@@ -398,6 +422,7 @@ export default function ContextPickerContextMode({
   selectedId,
   styles,
   colors,
+  t = (key, fallback) => fallback || key,
   onSelect,
 }) {
   if (targetType === "action") {
@@ -408,6 +433,7 @@ export default function ContextPickerContextMode({
         orphanProjects={orphanProjects}
         selectedId={selectedId}
         styles={styles}
+        t={t}
         onSelect={onSelect}
       />
     );
@@ -419,6 +445,7 @@ export default function ContextPickerContextMode({
         visionGroups={visionGroups}
         selectedId={selectedId}
         styles={styles}
+        t={t}
         onSelect={onSelect}
       />
     );
@@ -429,6 +456,7 @@ export default function ContextPickerContextMode({
       <LinkActionOnlyMode
         orphanActions={orphanActions}
         styles={styles}
+        t={t}
         onSelect={onSelect}
       />
     );
@@ -455,7 +483,9 @@ export default function ContextPickerContextMode({
             <View style={[styles.iconBox, styles.neutralIconBox]}>
               <Ionicons name="folder-open" size={16} color={colors.iconMuted} />
             </View>
-            <Text style={styles.visionTitle}>独立项目</Text>
+            <Text style={styles.visionTitle}>
+              {t("planning.detail.standaloneProjects", "独立项目")}
+            </Text>
           </View>
           {orphanProjects.map((project) => (
             <ProjectNode

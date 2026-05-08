@@ -11,11 +11,13 @@ import {
   updatePlanParent,
   updatePlanStartDate,
   updatePlanEndDate,
+  updatePlanStatus,
   updatePlanTitle,
   syncMentionLinks,
   deleteProject,
 } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import { getStyles } from "./ProjectDetailModal.styles";
@@ -23,10 +25,7 @@ import ProjectDetailHeader from "./project-detail/ProjectDetailHeader";
 import ProjectDetailBody from "./project-detail/ProjectDetailBody";
 import ProjectDetailAuxModals from "./project-detail/ProjectDetailAuxModals";
 import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
-import {
-  calculateProjectProgress,
-  enrichActionProgress,
-} from "../utils/projectProgress";
+import { calculateProjectProgress, enrichActionProgress } from "../utils/projectProgress";
 
 const STATUS_MAP = {
   todo: { label: "待开始", color: "#8E8E93", bg: "#F4F5F9", icon: "hourglass-outline" },
@@ -62,23 +61,49 @@ const STATUS_MAP = {
   },
 };
 
-const FINAL_PROJECT_STATUSES = new Set(["done", "farewell", "completed", "overachieved"]);
+const PROJECT_STATUS_LABEL_KEYS = {
+  todo: "planning.detail.projectStatusTodo",
+  in_progress: "planning.detail.projectStatusInProgress",
+  done: "planning.detail.projectStatusDone",
+  farewell: "planning.detail.projectStatusFarewell",
+  overachieved: "planning.detail.projectStatusOverachieved",
+  overdue: "planning.detail.projectStatusOverdue",
+};
 
-const getProjectStatusKey = (project, today = getTodayDate()) => {
+const COMPLETED_PROJECT_STATUSES = new Set(["done", "completed", "overachieved"]);
+
+const isProjectPastEndDate = (project, today = getTodayDate()) =>
+  Boolean(project?.end_date && today > project.end_date);
+
+const isProjectCompleteByProgress = (stats) => {
+  const total = Number(stats?.total || 0);
+  const completed = Number(stats?.completed || 0);
+  return total > 0 && completed >= total;
+};
+
+const getProjectStatusKey = (project, stats = null, today = getTodayDate()) => {
   const status = project?.status;
-  if (FINAL_PROJECT_STATUSES.has(status)) {
-    return status === "completed" ? "done" : status;
+  if (status === "farewell") {
+    return "farewell";
   }
 
   if (project?.start_date && today < project.start_date) {
     return "todo";
   }
 
-  if (project?.end_date && today > project.end_date) {
-    return "overdue";
+  if (!isProjectPastEndDate(project, today)) {
+    return "in_progress";
   }
 
-  return "in_progress";
+  if (status === "overachieved") {
+    return "overachieved";
+  }
+
+  if (COMPLETED_PROJECT_STATUSES.has(status) || isProjectCompleteByProgress(stats)) {
+    return "done";
+  }
+
+  return "overdue";
 };
 
 const ProjectDetailModal = ({
@@ -95,6 +120,7 @@ const ProjectDetailModal = ({
 }) => {
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const styles = useMemo(() => getStyles(ac), [ac]);
   const closeRef = useRef(onClose);
   const closeWithTransition = useCallback((afterClose) => {
@@ -167,7 +193,10 @@ const ProjectDetailModal = ({
 
     const nextTitle = localTitle.trim();
     if (!nextTitle) {
-      Alert.alert("提示", "标题不能为空");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.titleRequired", "标题不能为空"),
+      );
       setLocalTitle(project.title || "");
       return;
     }
@@ -176,12 +205,16 @@ const ProjectDetailModal = ({
       setLocalTitle(nextTitle);
       project.title = nextTitle;
       await updatePlanTitle(project.id, nextTitle);
-      await syncMentionLinks(project.id, project.type || "project", project.content || "");
+      await syncMentionLinks(
+        project.id,
+        project.type || "project",
+        project.content || "",
+      );
       onUpdate && onUpdate();
     }
 
     setIsEditingTitle(false);
-  }, [localTitle, onUpdate, project]);
+  }, [localTitle, onUpdate, project, t]);
 
   const handleEditProject = useCallback(() => {
     if (!project) {
@@ -252,12 +285,16 @@ const ProjectDetailModal = ({
     }
 
     Alert.alert(
-      "删除项目",
-      `确定删除「${project.title}」及其所有关联数据吗？此操作无法撤销。`,
+      t("planning.detail.deleteProject", "删除项目"),
+      t(
+        "planning.detail.deleteProjectDeepConfirm",
+        "确定删除「{{title}}」及其所有关联数据吗？此操作无法撤销。",
+        { title: project.title },
+      ),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "删除",
+          text: t("common.delete", "删除"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -266,21 +303,27 @@ const ProjectDetailModal = ({
               closeWithTransition();
             } catch (error) {
               console.error("删除项目失败:", error);
-              Alert.alert("错误", "删除失败，请重试");
+              Alert.alert(
+                t("common.error", "错误"),
+                t("planning.detail.deleteProjectRetryMessage", "删除失败，请重试"),
+              );
             }
           },
         },
       ],
     );
-  }, [closeWithTransition, onUpdate, project]);
+  }, [closeWithTransition, onUpdate, project, t]);
 
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
       {
-        options: ["取消", "删除项目"],
+        options: [
+          t("common.cancel", "取消"),
+          t("planning.detail.deleteProject", "删除项目"),
+        ],
         destructiveButtonIndex: 1,
         cancelButtonIndex: 0,
-        title: "项目设置",
+        title: t("planning.detail.projectSettings", "项目设置"),
       },
       async (idx) => {
         if (idx === 1) {
@@ -288,7 +331,7 @@ const ProjectDetailModal = ({
         }
       },
     );
-  }, [handleDeleteProject]);
+  }, [handleDeleteProject, t]);
 
   const handleSaveStartDate = useCallback(
     async (dateStr) => {
@@ -302,11 +345,14 @@ const ProjectDetailModal = ({
         return true;
       } catch (error) {
         console.error("[handleSaveStartDate] Error:", error);
-        Alert.alert("保存失败", "开始日期暂时无法保存，请稍后重试。");
+        Alert.alert(
+          t("planning.detail.saveFailedTitle", "保存失败"),
+          t("planning.detail.startDateSaveFailed", "开始日期暂时无法保存，请稍后重试。"),
+        );
         return false;
       }
     },
-    [onUpdate, project],
+    [onUpdate, project, t],
   );
 
   const handleSaveEndDate = useCallback(
@@ -317,15 +363,30 @@ const ProjectDetailModal = ({
       try {
         setLocalEndDate(dateStr);
         await updatePlanEndDate(project.id, dateStr);
+
+        // P1 铁律：把 end_date 从过去改到未来必须立刻重置终态 status，
+        // 否则规划全景 FINAL_PLAN_STATUSES 过滤会隐藏该项目。
+        const today = getTodayDate();
+        if (
+          dateStr >= today &&
+          COMPLETED_PROJECT_STATUSES.has(project.status)
+        ) {
+          await updatePlanStatus(project.id, "active");
+          project.status = "active";
+        }
+
         onUpdate && onUpdate();
         return true;
       } catch (error) {
         console.error("[handleSaveEndDate] Error:", error);
-        Alert.alert("保存失败", "结束日期暂时无法保存，请稍后重试。");
+        Alert.alert(
+          t("planning.detail.saveFailedTitle", "保存失败"),
+          t("planning.detail.endDateSaveFailed", "截止日期暂时无法保存，请稍后重试。"),
+        );
         return false;
       }
     },
-    [onUpdate, project],
+    [onUpdate, project, t],
   );
 
   const handleCreateAction = useCallback(() => {
@@ -356,12 +417,15 @@ const ProjectDetailModal = ({
   const handleLinkExistingAction = useCallback(async () => {
     const unlinked = await getUnlinkedHabits();
     if (unlinked.length === 0) {
-      Alert.alert("提示", "暂无未关联的行动可供选择");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.noUnlinkedActions", "暂无未关联的行动可供选择"),
+      );
       return;
     }
     setUnlinkedActions(unlinked);
     setIsLinkActionModalVisible(true);
-  }, []);
+  }, [t]);
 
   const handleLinkAction = useCallback(
     async (actionId) => {
@@ -372,28 +436,47 @@ const ProjectDetailModal = ({
         onUpdate && onUpdate();
       } catch (error) {
         console.error("[handleLinkAction] Error:", error);
-        Alert.alert("错误", "关联失败，请重试");
+        Alert.alert(
+          t("common.error", "错误"),
+          t("planning.detail.linkActionFailedMessage", "关联失败，请重试"),
+        );
       }
     },
-    [loadDeepData, onUpdate, project],
+    [loadDeepData, onUpdate, project, t],
   );
+
+  const projectDisplaySnapshot = useMemo(() => {
+    if (!project) {
+      return null;
+    }
+
+    return {
+      ...project,
+      start_date: localStartDate ?? project.start_date ?? null,
+      end_date: localEndDate ?? project.end_date ?? null,
+    };
+  }, [localEndDate, localStartDate, project]);
 
   if (!project) {
     return null;
   }
 
-  const statusKey = getProjectStatusKey(project);
+  const statusKey = getProjectStatusKey(projectDisplaySnapshot, stats);
+  const statusMeta = STATUS_MAP[statusKey] || STATUS_MAP.todo;
 
   const detail = {
     ac,
     styles,
-    project,
+    project: projectDisplaySnapshot,
     title: localTitle,
     isEditingTitle,
     goal,
     stage,
     statusKey,
-    status: STATUS_MAP[statusKey] || STATUS_MAP.todo,
+    status: {
+      ...statusMeta,
+      label: t(PROJECT_STATUS_LABEL_KEYS[statusKey], statusMeta.label),
+    },
     stats,
     actions,
     localStartDate,

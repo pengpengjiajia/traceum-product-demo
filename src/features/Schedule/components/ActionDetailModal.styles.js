@@ -273,7 +273,8 @@ export const getStyles = (ac) =>
     detailLabel: {
       ...SCHEDULE_DETAIL_TEXT.body,
       color: ac.text2,
-      width: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
+      width: 92,
+      flexShrink: 0,
     },
     detailValue: {
       ...SCHEDULE_DETAIL_TEXT.body,

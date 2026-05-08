@@ -1,6 +1,6 @@
 ---
 name: sys-overview
-description: 减熵 App 全局架构地图 — 每次对话冷启动的第一个加载点
+description: Traceum 全局架构地图 — 每次对话冷启动的第一个加载点
 ---
 
 # 全局架构地图

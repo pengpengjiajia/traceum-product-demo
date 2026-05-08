@@ -2,6 +2,7 @@ import { useState, useCallback } from "react";
 import { Alert } from "react-native";
 import { StackActions } from '@react-navigation/native';
 import { addItemLog, getItemLogs, iterateItem } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
 import { getTodayDate } from "@shared/utils/date";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 
@@ -29,6 +30,7 @@ export function useItemLifecycle({
     onDelete,
     setAutoLogs,
 }) {
+    const { t } = useLanguage();
     const [showFarewellModal, setShowFarewellModal] = useState(false);
     const [farewellReflection, setFarewellReflection] = useState('');
     const [farewellImages, setFarewellImages] = useState([]);
@@ -165,7 +167,10 @@ export function useItemLifecycle({
         }
 
         if (!savedId) {
-            Alert.alert("提示", "保存实体失败，无法进行更新");
+            Alert.alert(
+                t("common.notice", "提示"),
+                t("warehouse.detail.saveEntityFailedForUpdate", "保存实体失败，无法进行更新"),
+            );
             return;
         }
 
@@ -208,20 +213,23 @@ export function useItemLifecycle({
                 navigation.navigate("Museum");
             }, 50);
         } else {
-            Alert.alert("更新失败", "请重试");
+            Alert.alert(
+                t("warehouse.detail.updateFailedTitle", "更新失败"),
+                t("warehouse.detail.retry", "请重试"),
+            );
         }
     }, [
         item, farewellReflection, farewellImages,
         saveData, setStatus, statusRef, basicPropertiesRef, customFieldsRef,
-        activeTemplateIdRef, selectedCategoryRef, setBasicProperties, navigation,
+        activeTemplateIdRef, selectedCategoryRef, setBasicProperties, navigation, t,
     ]);
 
     // 删除实体
     const handleDelete = useCallback(() => {
-        Alert.alert("删除实体", "确定要删除这个实体吗？操作无法撤销。", [
-            { text: "取消", style: "cancel" },
+        Alert.alert(t("warehouse.detail.deleteEntity", "删除实体"), t("warehouse.detail.deleteEntityConfirm", "确定要删除这个实体吗？操作无法撤销。"), [
+            { text: t("common.cancel", "取消"), style: "cancel" },
             {
-                text: "确定删除",
+                text: t("warehouse.detail.confirmDelete", "确定删除"),
                 style: "destructive",
                 onPress: async () => {
                     if (onDelete) {
@@ -231,7 +239,7 @@ export function useItemLifecycle({
                 },
             },
         ]);
-    }, [onDelete, navigation]);
+    }, [onDelete, navigation, t]);
 
     const cancelFarewell = useCallback(() => {
         setShowFarewellModal(false);

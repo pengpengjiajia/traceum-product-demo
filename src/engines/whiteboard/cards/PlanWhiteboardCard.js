@@ -9,6 +9,12 @@
 import React, { useState, useCallback, useMemo } from "react";
 import { View, Text, Animated, StyleSheet } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import {
+    formatCompletedActionCount,
+    formatRemainingItemCount,
+    getPlanTypeLabel,
+} from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { READING } from "@shared/theme";
 import { getSoulAttribute } from "@shared/theme/constants";
 import useCardDrag from "../hooks/useCardDrag";
@@ -43,9 +49,9 @@ const stripMarkdown = (text) => {
 
 // 类型标签
 const TYPE_CONFIG = {
-    goal: { label: '长期目标', fallbackColor: '#8E9AAF' },
-    project: { label: '项目', fallbackColor: '#8E9AAF' },
-    habit: { label: '行动', fallbackColor: '#7BAF9E' },
+    goal: { fallbackColor: '#8E9AAF' },
+    project: { fallbackColor: '#8E9AAF' },
+    habit: { fallbackColor: '#7BAF9E' },
 };
 
 const PlanWhiteboardCard = ({
@@ -71,6 +77,7 @@ const PlanWhiteboardCard = ({
     compactMode = false,
     visualMode = "default",
 }) => {
+    const { t } = useLanguage();
     const isPanoramaVisual = visualMode === "panorama";
     const ac = useAdaptiveColors(isPanoramaVisual ? "schedule" : "thoughts");
     const [cardHeight, setCardHeight] = useState(CARD_H_MIN);
@@ -175,7 +182,7 @@ const PlanWhiteboardCard = ({
                         <View style={styles.headerRow}>
                             <View style={styles.headerCopy}>
                                 <Text style={[styles.typeLabel, { color: isGoal ? soulColor : ac.text2 }]}>
-                                    {config.label}
+                                    {getPlanTypeLabel(planType, t)}
                                 </Text>
                                 <Text
                                     style={[
@@ -185,7 +192,7 @@ const PlanWhiteboardCard = ({
                                     ]}
                                     numberOfLines={2}
                                 >
-                                    {item.title || "未命名"}
+                                    {item.title || t("common.unnamed", "未命名")}
                                 </Text>
                             </View>
                             {isProject && (
@@ -211,8 +218,12 @@ const PlanWhiteboardCard = ({
                         {isProject && (
                             <Text style={[styles.metaText, { color: ac.text2 }]} numberOfLines={1}>
                                 {actionSummary.total > 0
-                                    ? `${actionSummary.completed}/${actionSummary.total} 个行动已完成`
-                                    : "还没有拆成行动"}
+                                    ? formatCompletedActionCount(
+                                        t,
+                                        actionSummary.completed,
+                                        actionSummary.total,
+                                    )
+                                    : t("planning.noActionsYet", "还没有拆成行动")}
                             </Text>
                         )}
 
@@ -258,7 +269,10 @@ const PlanWhiteboardCard = ({
                                 ))}
                                 {actions.length > (compactMode ? 4 : 3) && (
                                     <Text style={[styles.actionMore, { color: soulColor + '99' }]}>
-                                        +{actions.length - (compactMode ? 4 : 3)} 项
+                                        {formatRemainingItemCount(
+                                            t,
+                                            actions.length - (compactMode ? 4 : 3),
+                                        )}
                                     </Text>
                                 )}
                             </View>
@@ -273,7 +287,9 @@ const PlanWhiteboardCard = ({
                         {item.status && item.status !== 'todo' && !compactMode && (
                             <View style={[styles.statusBadge, { backgroundColor: soulColor + '12' }]}>
                                 <Text style={[styles.statusText, { color: soulColor }]}>
-                                    {item.status === 'done' ? '✓ 已完成' : item.status}
+                                    {item.status === 'done'
+                                        ? t("planning.status.done", "✓ 已完成")
+                                        : item.status}
                                 </Text>
                             </View>
                         )}

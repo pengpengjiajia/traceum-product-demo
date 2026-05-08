@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { Alert } from "react-native";
 
+import { useLanguage } from "@shared/i18n";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import {
   getItem,
@@ -16,7 +17,7 @@ import { getMentionToolbarContent } from "./useMentionBridge";
 
 const normalizeTitle = (value) => String(value || "").trim().toLowerCase();
 
-const navigateToNode = async ({ navigation, node, targetTitle }) => {
+const navigateToNode = async ({ navigation, node, targetTitle, t }) => {
   if (node.type === "thought") {
     const fullThought = await getThought(node.id);
     const bioItem = fullThought
@@ -37,7 +38,12 @@ const navigateToNode = async ({ navigation, node, targetTitle }) => {
       navigation?.navigate?.("AddItem", { item: fullItem });
       return true;
     }
-    Alert.alert("提示", `找不到实体 "${targetTitle}" 的数据`);
+    Alert.alert(
+      t("common.notice", "提示"),
+      t("thoughts.editor.missingEntityData", "找不到实体「{{name}}」的数据", {
+        name: targetTitle,
+      }),
+    );
     return false;
   }
 
@@ -50,7 +56,12 @@ const navigateToNode = async ({ navigation, node, targetTitle }) => {
       });
       return true;
     }
-    Alert.alert("提示", `找不到规划 "${targetTitle}" 的数据`);
+    Alert.alert(
+      t("common.notice", "提示"),
+      t("thoughts.editor.missingPlanData", "找不到规划「{{name}}」的数据", {
+        name: targetTitle,
+      }),
+    );
     return false;
   }
 
@@ -64,7 +75,12 @@ const navigateToNode = async ({ navigation, node, targetTitle }) => {
       });
       return true;
     }
-    Alert.alert("提示", `找不到阶段 "${targetTitle}" 所属规划`);
+    Alert.alert(
+      t("common.notice", "提示"),
+      t("thoughts.editor.missingStagePlan", "找不到阶段「{{name}}」所属规划", {
+        name: targetTitle,
+      }),
+    );
     return false;
   }
 
@@ -83,7 +99,12 @@ const navigateToNode = async ({ navigation, node, targetTitle }) => {
       return true;
     }
 
-    Alert.alert("提示", `找不到分类 "${targetTitle}" 的白板`);
+    Alert.alert(
+      t("common.notice", "提示"),
+      t("thoughts.editor.missingCategoryBoard", "找不到分类「{{name}}」的白板", {
+        name: targetTitle,
+      }),
+    );
     return false;
   }
 
@@ -97,6 +118,7 @@ export default function useMentionActions({
   navigation,
   onBeforeNavigate,
 }) {
+  const { t } = useLanguage();
   const toolbarContent = useMemo(
     () => getMentionToolbarContent(mentionState),
     [mentionState],
@@ -128,9 +150,12 @@ export default function useMentionActions({
       }
     } catch (error) {
       console.error("[useMentionActions] handleCreateNewThought failed:", error);
-      Alert.alert("创建失败", "新想法创建失败，请稍后重试。");
+      Alert.alert(
+        t("common.createFailed", "创建失败"),
+        t("thoughts.editor.createThoughtFailed", "新想法创建失败，请稍后重试。"),
+      );
     }
-  }, [clearMentionState, mentionState?.query, methodsRef]);
+  }, [clearMentionState, mentionState?.query, methodsRef, t]);
 
   const handleCreateNewEntity = useCallback(async () => {
     const query = mentionState?.query;
@@ -145,9 +170,12 @@ export default function useMentionActions({
       }
     } catch (error) {
       console.error("[useMentionActions] handleCreateNewEntity failed:", error);
-      Alert.alert("创建失败", "新实体创建失败，请稍后重试。");
+      Alert.alert(
+        t("common.createFailed", "创建失败"),
+        t("thoughts.editor.createEntityFailed", "新实体创建失败，请稍后重试。"),
+      );
     }
-  }, [clearMentionState, mentionState?.query, methodsRef]);
+  }, [clearMentionState, mentionState?.query, methodsRef, t]);
 
   const handleJumpToEntity = useCallback(
     async (target) => {
@@ -168,7 +196,12 @@ export default function useMentionActions({
             : null);
 
         if (!exactMatch) {
-          Alert.alert("未找到", `没有找到名为"${targetTitle}"的内容`);
+          Alert.alert(
+            t("thoughts.editor.nodeNotFoundTitle", "未找到"),
+            t("thoughts.editor.nodeNotFoundMessage", "没有找到名为「{{name}}」的内容", {
+              name: targetTitle,
+            }),
+          );
           return;
         }
 
@@ -179,16 +212,22 @@ export default function useMentionActions({
           navigation,
           node: exactMatch,
           targetTitle,
+          t,
         });
         if (didNavigate) {
           clearMentionState();
         }
       } catch (error) {
         console.error("[useMentionActions] handleJumpToEntity failed:", error);
-        Alert.alert("跳转失败", `无法打开 "${targetTitle}"，请稍后重试。`);
+        Alert.alert(
+          t("thoughts.editor.jumpFailedTitle", "跳转失败"),
+          t("thoughts.editor.jumpFailedMessage", "无法打开「{{name}}」，请稍后重试。", {
+            name: targetTitle,
+          }),
+        );
       }
     },
-    [clearMentionState, navigation, onBeforeNavigate],
+    [clearMentionState, navigation, onBeforeNavigate, t],
   );
 
   return {

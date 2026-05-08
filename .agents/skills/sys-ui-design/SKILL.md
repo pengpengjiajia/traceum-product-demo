@@ -1,6 +1,6 @@
 ---
 name: sys-ui-design
-description: 减熵 App UI 设计系统 — 写 UI 代码时必须自动遵守的视觉规范
+description: Traceum UI 设计系统 — 写 UI 代码时必须自动遵守的视觉规范
 depends: [sys-product-context]
 ---
 

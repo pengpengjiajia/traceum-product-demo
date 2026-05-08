@@ -33,26 +33,36 @@ import { useTheme } from "@shared/context/ThemeContext";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 // 类型 → 图标 & 标签映射
 const TYPE_MAP = {
-  thought: { icon: "bulb-outline", label: "想法" },
-  pile: { icon: "layers", label: "想法堆" },
-  book: { icon: "book-outline", label: "卡片堆" },
-  board: { icon: "albums-outline", label: "白板" },
-  diary: { icon: "journal-outline", label: "日记" },
-  item: { icon: "cube-outline", label: "实体" },
-  habit: { icon: "flash-outline", label: "行动" },
-  goal: { icon: "flag-outline", label: "目标" },
-  project: { icon: "briefcase-outline", label: "项目" },
-  stage: { icon: "git-branch-outline", label: "阶段" },
+  thought: { icon: "bulb-outline", labelKey: "domain.nodeTypes.thought", fallback: "想法" },
+  pile: { icon: "layers", labelKey: "domain.nodeTypes.pile", fallback: "想法堆" },
+  book: { icon: "book-outline", labelKey: "domain.nodeTypes.book", fallback: "卡片堆" },
+  board: { icon: "albums-outline", labelKey: "domain.nodeTypes.board", fallback: "白板" },
+  diary: { icon: "journal-outline", labelKey: "domain.nodeTypes.diary", fallback: "日记" },
+  item: { icon: "cube-outline", labelKey: "domain.nodeTypes.entity", fallback: "实体" },
+  habit: { icon: "flash-outline", labelKey: "domain.nodeTypes.habit", fallback: "行动" },
+  goal: { icon: "flag-outline", labelKey: "domain.nodeTypes.goal", fallback: "目标" },
+  project: { icon: "briefcase-outline", labelKey: "domain.nodeTypes.project", fallback: "项目" },
+  stage: { icon: "git-branch-outline", labelKey: "domain.nodeTypes.stage", fallback: "阶段" },
 };
 
-const getTypeInfo = (type) =>
-  TYPE_MAP[type] || { icon: "help-circle-outline", label: type || "未知" };
+const getTypeInfo = (type, t) => {
+  const typeInfo = TYPE_MAP[type];
+  if (!typeInfo) {
+    return { icon: "help-circle-outline", label: type || t("common.unknown", "未知") };
+  }
+  return {
+    ...typeInfo,
+    label: t(typeInfo.labelKey, typeInfo.fallback),
+  };
+};
 
 export default function RecycleBinScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const COLORS = theme.colors;
   const chipBackground = theme.dark ? "rgba(255,255,255,0.08)" : "rgba(142,142,147,0.1)";
   const chipBadgeBackground = theme.dark ? "rgba(255,255,255,0.12)" : "rgba(142,142,147,0.15)";
@@ -66,8 +76,8 @@ export default function RecycleBinScreen({ navigation, route }) {
   const [sortOrder, setSortOrder] = useState("desc"); // 'desc' (newest) or 'asc' (oldest)
 
   const showOperationError = useCallback((message) => {
-    Alert.alert("操作失败", message);
-  }, []);
+    Alert.alert(t("thoughts.selection.operationFailedTitle", "操作失败"), message);
+  }, [t]);
 
   const loadItems = useCallback(async () => {
     try {
@@ -80,9 +90,9 @@ export default function RecycleBinScreen({ navigation, route }) {
       setItems(result);
     } catch (e) {
       console.error("[RecycleBinScreen] loadItems failed:", e);
-      showOperationError("回收站数据加载失败，请稍后重试。");
+      showOperationError(t("profile.recycleBin.loadFailed", "回收站数据加载失败，请稍后重试。"));
     }
-  }, [showOperationError]);
+  }, [showOperationError, t]);
 
   useEffect(() => {
     setFilter(route?.params?.initialFilter || "all");
@@ -122,7 +132,7 @@ export default function RecycleBinScreen({ navigation, route }) {
           await loadItems();
         } catch (e) {
           console.error("[RecycleBinScreen] restore failed:", e);
-          showOperationError("恢复失败，请稍后重试。");
+          showOperationError(t("profile.recycleBin.restoreFailed", "恢复失败，请稍后重试。"));
         }
       };
 
@@ -135,50 +145,70 @@ export default function RecycleBinScreen({ navigation, route }) {
           await loadItems();
         } catch (e) {
           console.error("[RecycleBinScreen] permanently delete failed:", e);
-          showOperationError("永久删除失败，请稍后重试。");
+          showOperationError(t("profile.recycleBin.permanentlyDeleteFailed", "永久删除失败，请稍后重试。"));
         }
       };
 
-      const typeInfo = getTypeInfo(item.source_type);
+      const typeInfo = getTypeInfo(item.source_type, t);
+      const itemTitle = item.title || t("common.untitled", "无题");
       showActionSheetWithOptions(
         {
-          options: ["恢复", "永久删除", "取消"],
+          options: [
+            t("common.restore", "恢复"),
+            t("profile.recycleBin.permanentlyDelete", "永久删除"),
+            t("common.cancel", "取消"),
+          ],
           destructiveButtonIndex: 1,
           cancelButtonIndex: 2,
-          title: item.title || "无题",
-          message: `${typeInfo.label} · 还剩 ${daysRemaining(item.deleted_at)} 天自动清除`,
+          title: itemTitle,
+          message: t("profile.recycleBin.autoClearMessage", "{{type}} · 还剩 {{days}} 天自动清除", {
+            type: typeInfo.label,
+            days: daysRemaining(item.deleted_at),
+          }),
         },
         async (idx) => {
           if (idx === 0) {
             await runRestore();
           } else if (idx === 1) {
-            Alert.alert("永久删除", `确定永久删除「${item.title || "无题"}」？`, [
-              { text: "取消", style: "cancel" },
+            Alert.alert(
+              t("profile.recycleBin.permanentlyDeleteTitle", "永久删除"),
+              t(
+                "profile.recycleBin.permanentlyDeleteMessage",
+                "确定永久删除「{{title}}」？",
+                { title: itemTitle },
+              ),
+              [
+              { text: t("common.cancel", "取消"), style: "cancel" },
               {
-                text: "删除",
+                text: t("common.delete", "删除"),
                 style: "destructive",
                 onPress: async () => {
                   await runPermanentDelete();
                 },
               },
-            ]);
+              ],
+            );
           }
         },
       );
     },
-    [loadItems, showOperationError],
+    [loadItems, showOperationError, t],
   );
 
   const handleEmptyFiltered = useCallback(() => {
     if (filteredItems.length === 0) return;
-    const label = filter === "all" ? "全部" : TYPE_MAP[filter]?.label || filter;
+    const label = filter === "all" ? t("common.all", "全部") : getTypeInfo(filter, t).label;
     Alert.alert(
-      "清空回收站",
-      `确定永久删除${label} ${filteredItems.length} 条数据？此操作不可恢复。`,
+      t("profile.recycleBin.clearTitle", "清空回收站"),
+      t(
+        "profile.recycleBin.clearMessage",
+        "确定永久删除{{label}} {{count}} 条数据？此操作不可恢复。",
+        { label, count: filteredItems.length },
+      ),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "清空",
+          text: t("common.clear", "清空"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -191,17 +221,17 @@ export default function RecycleBinScreen({ navigation, route }) {
               await loadItems();
             } catch (e) {
               console.error("[RecycleBinScreen] empty filtered failed:", e);
-              showOperationError("清空回收站失败，请稍后重试。");
+              showOperationError(t("profile.recycleBin.clearFailed", "清空回收站失败，请稍后重试。"));
             }
           },
         },
       ],
     );
-  }, [filteredItems, filter, loadItems, showOperationError]);
+  }, [filteredItems, filter, loadItems, showOperationError, t]);
 
   const renderItem = useCallback(
     ({ item }) => {
-      const typeInfo = getTypeInfo(item.source_type);
+      const typeInfo = getTypeInfo(item.source_type, t);
       const remaining = daysRemaining(item.deleted_at);
       const urgentColor = remaining <= 3 ? COLORS.delete : COLORS.secondaryText;
       const typeColor = COLORS.primaryText;
@@ -215,17 +245,19 @@ export default function RecycleBinScreen({ navigation, route }) {
           </View>
           <View style={s.itemContent}>
             <Text style={[s.itemTitle, { color: COLORS.primaryText }]} numberOfLines={1}>
-              {item.title || "无题"}
+              {item.title || t("common.untitled", "无题")}
             </Text>
             <Text style={[s.itemMeta, { color: urgentColor }]}>
-              {typeInfo.label} · {remaining === 0 ? "即将删除" : `${remaining} 天后删除`}
+              {typeInfo.label} · {remaining === 0
+                ? t("profile.recycleBin.deleteSoon", "即将删除")
+                : t("profile.recycleBin.deleteInDays", "{{days}} 天后删除", { days: remaining })}
             </Text>
           </View>
           <Ionicons name="ellipsis-horizontal" size={18} color={COLORS.secondaryText} />
         </Bounceable>
       );
     },
-    [handlePress, COLORS, chipBackground],
+    [handlePress, COLORS, chipBackground, t],
   );
 
   return (
@@ -242,7 +274,9 @@ export default function RecycleBinScreen({ navigation, route }) {
           iconStyle={{ marginLeft: -2 }}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         />
-        <Text style={[s.headerTitle, { color: COLORS.primaryText }]}>回收站</Text>
+        <Text style={[s.headerTitle, { color: COLORS.primaryText }]}>
+          {t("profile.recycleBin.title", "回收站")}
+        </Text>
         <View style={s.headerRight}>
           <Bounceable
             onPress={() => setSortOrder((prev) => (prev === "desc" ? "asc" : "desc"))}
@@ -255,7 +289,7 @@ export default function RecycleBinScreen({ navigation, route }) {
               color={COLORS.secondaryText}
             />
             <Text style={[s.sortToggleText, { color: COLORS.secondaryText }]}>
-              {sortOrder === "desc" ? "最新" : "最早"}
+              {sortOrder === "desc" ? t("common.newest", "最新") : t("common.oldest", "最早")}
             </Text>
           </Bounceable>
           {filteredItems.length > 0 && (
@@ -263,7 +297,9 @@ export default function RecycleBinScreen({ navigation, route }) {
               onPress={handleEmptyFiltered}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <Text style={[s.clearBtn, { color: COLORS.delete }]}>清空</Text>
+              <Text style={[s.clearBtn, { color: COLORS.delete }]}>
+                {t("common.clear", "清空")}
+              </Text>
             </Bounceable>
           )}
         </View>
@@ -290,7 +326,7 @@ export default function RecycleBinScreen({ navigation, route }) {
               <Text
                 style={[s.chipText, { color: isActive ? chipActiveText : COLORS.secondaryText }]}
               >
-                {cat === "all" ? "全部" : TYPE_MAP[cat]?.label || cat}
+                {cat === "all" ? t("common.all", "全部") : getTypeInfo(cat, t).label}
               </Text>
               {cat !== "all" && (
                 <View
@@ -356,11 +392,15 @@ export default function RecycleBinScreen({ navigation, route }) {
             icon="trash-outline"
             iconSize={40}
             iconColor={COLORS.secondaryText}
-            title={filter === "all" ? "回收站为空" : "此分类暂无数据"}
+            title={
+              filter === "all"
+                ? t("profile.recycleBin.emptyTitle", "回收站为空")
+                : t("profile.recycleBin.emptyFilterTitle", "此分类暂无数据")
+            }
             hint={
               filter === "all"
-                ? "删除的想法、实体、行动会在此暂存 30 天"
-                : "切换其他分类查看更多"
+                ? t("profile.recycleBin.emptyHint", "删除的想法、实体、行动会在此暂存 30 天")
+                : t("profile.recycleBin.emptyFilterHint", "切换其他分类查看更多")
             }
             style={s.emptyState}
             titleStyle={[s.emptyText, { color: COLORS.primaryText }]}

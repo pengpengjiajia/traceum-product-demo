@@ -13,6 +13,7 @@ import { useState, useRef, useCallback } from 'react';
 import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { getTodayDate } from "@shared/utils/date";
+import { useLanguage } from "@shared/i18n";
 import {
     THOUGHT_UNCATEGORIZED_ID,
     getThought,
@@ -24,6 +25,7 @@ import {
 } from '@shared/database';
 
 export default function useThoughtInput({ navigation, loadThoughts, loadDiaries }) {
+    const { t } = useLanguage();
     // --- 输入文本状态 ---
     const [inputText, setInputText] = useState('');
     const [diaryTitle, setDiaryTitle] = useState('');
@@ -82,7 +84,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
                 );
             } else {
                 thoughtId = await insertThought(
-                    newItem.title || '无题', newItem.content,
+                    newItem.title || t("common.untitled", "无题"), newItem.content,
                     dateStr,
                     newItem.images,
                     undefined,
@@ -99,9 +101,9 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
             return thoughtId; // ← 必须返回，useBioEditor.liveIdRef 依赖此值更新
         } catch (e) {
             console.error('Save thought failed', e);
-            Alert.alert('保存失败');
+            Alert.alert(t("common.saveFailed", "保存失败"));
         }
-    }, [loadThoughts]);
+    }, [loadThoughts, t]);
 
     // --- 删除 ---
     const handleDeleteFromDetail = useCallback(async (id) => {
@@ -135,10 +137,10 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
 
     // --- 确认删除（带确认弹窗） ---
     const confirmDelete = useCallback((id) => {
-        Alert.alert('确认删除', '无法恢复', [
-            { text: '取消', style: 'cancel' },
+        Alert.alert(t("thoughts.selection.deleteTitle", "确认删除"), t("thoughts.input.deleteMessage", "无法恢复"), [
+            { text: t("common.cancel", "取消"), style: 'cancel' },
             {
-                text: '删除',
+                text: t("common.delete", "删除"),
                 style: 'destructive',
                 onPress: async () => {
                     await deleteDiary(id);
@@ -147,7 +149,7 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
                 },
             },
         ]);
-    }, [loadDiaries, loadThoughts]);
+    }, [loadDiaries, loadThoughts, t]);
 
     // --- 清空所有输入状态 ---
     const clearInput = useCallback(() => {

@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { getFarewellMuseumItems } from "@shared/database";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
 
 const { width } = Dimensions.get("window");
 const COLUMN_COUNT = 3;
@@ -19,6 +20,7 @@ const ITEM_WIDTH = width / COLUMN_COUNT;
  */
 export default function MuseumScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const [farewellItems, setFarewellItems] = useState([]);
 
   // 隐藏原生导航栏，实现沉浸式
@@ -39,7 +41,10 @@ export default function MuseumScreen({ navigation, route }) {
       setFarewellItems(allFarewell);
     } catch (e) {
       console.error("Failed to load museum items", e);
-      Alert.alert("加载失败", "旧物博物馆暂时无法打开，请稍后再试。");
+      Alert.alert(
+        t("profile.alerts.loadFailedTitle", "加载失败"),
+        t("profile.alerts.farewellMuseumLoadFailed", "旧物博物馆暂时无法打开，请稍后再试。"),
+      );
     }
   };
 
@@ -81,10 +86,10 @@ export default function MuseumScreen({ navigation, route }) {
     <View style={styles.emptyContainer}>
       <Ionicons name="albums-outline" size={64} color={theme.colors.secondaryText} />
       <Text style={[styles.emptyText, { color: theme.colors.secondaryText }]}>
-        一切仍在身边
+        {t("profile.farewellMuseum.emptyTitle", "一切仍在身边")}
       </Text>
       <Text style={[styles.emptySubText, { color: theme.colors.secondaryText }]}>
-        完成使命的实体将永久珍藏于此
+        {t("profile.farewellMuseum.emptySubtitle", "完成使命的实体将永久珍藏于此")}
       </Text>
     </View>
   );
@@ -102,18 +107,18 @@ export default function MuseumScreen({ navigation, route }) {
             iconStyle={{ marginLeft: -2 }}
           />
           <Text style={[styles.headerTitle, { color: theme.colors.primaryText }]}>
-            旧物博物馆
+            {t("settings.items.farewellMuseum", "旧物博物馆")}
           </Text>
           <View style={{ width: 36, height: 36 }} />
         </View>
 
         {/* 描述 */}
         <Text style={[styles.zoneDesc, { color: theme.colors.secondaryText }]}>
-          完成使命的实体，永久珍藏的回忆
+          {t("profile.farewellMuseum.description", "完成使命的实体，永久珍藏的回忆")}
         </Text>
       </View>
     ),
-    [navigation, theme],
+    [navigation, theme, t],
   );
 
   return (

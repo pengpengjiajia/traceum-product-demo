@@ -1,4 +1,4 @@
-# 减熵 App — Release Candidate Summary（2026-04-20）
+# Traceum — Release Candidate Summary（2026-04-20）
 
 > 用途：把当前这轮真正属于收尾主线的改动、证据和阻塞点收口成一份可审查摘要。
 > 口径：只覆盖本轮 K0 / K1 / L1 / M 准备 / N 收口相关内容，不试图解释整个脏工作树。

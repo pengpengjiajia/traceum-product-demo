@@ -6,6 +6,7 @@ import {
   View,
 } from "react-native";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import WheelPickerSheet from "./WheelPickerSheet";
 import {
   WHEEL_PICKER_COLUMN_WIDTH,
@@ -154,6 +155,7 @@ function DateWheelColumn({
 
 const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, title }) => {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const [draftDate, setDraftDate] = useState(() => toDateParts(selectedDate));
 
   const years = useMemo(
@@ -209,14 +211,18 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
     });
   }, []);
 
-  const datePreview = `${draftDate.year}年 ${draftDate.month}月 ${draftDate.day}日`;
+  const datePreview = t(
+    "datePicker.preview",
+    "{{year}}年 {{month}}月 {{day}}日",
+    draftDate,
+  );
 
   return (
     <WheelPickerSheet
       visible={visible}
       onClose={onClose}
       onConfirm={handleConfirm}
-      title={title || "选择日期"}
+      title={title || t("common.selectDate", "选择日期")}
       subtitle={datePreview}
       contentStyle={styles.sheetContent}
     >
@@ -226,7 +232,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
           selectedValue={draftDate.year}
           onValueChange={(year) => updateDraft({ year })}
           visible={visible}
-          suffix="年"
+          suffix={t("datePicker.yearSuffix", "年")}
           width={WHEEL_PICKER_YEAR_COLUMN_WIDTH}
           ac={ac}
         />
@@ -235,7 +241,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
           selectedValue={draftDate.month}
           onValueChange={(month) => updateDraft({ month })}
           visible={visible}
-          suffix="月"
+          suffix={t("datePicker.monthSuffix", "月")}
           width={WHEEL_PICKER_COLUMN_WIDTH}
           ac={ac}
         />
@@ -244,7 +250,7 @@ const CustomCalendarModal = ({ visible, onClose, onDateSelect, selectedDate, tit
           selectedValue={draftDate.day}
           onValueChange={(day) => updateDraft({ day })}
           visible={visible}
-          suffix="日"
+          suffix={t("datePicker.daySuffix", "日")}
           width={WHEEL_PICKER_COLUMN_WIDTH}
           ac={ac}
         />

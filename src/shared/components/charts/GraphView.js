@@ -57,15 +57,36 @@ const GraphView = ({ nodes = [], links = [], onNodePress, transparentBg = false 
     [bgColor, isDark],
   );
 
-  // 当 graphDataJson 变化时，注入到 WebView
+  // Track the full dataset for init vs lightweight filter
+  const fullDataRef = useRef(null);
+
+  // When graphDataJson changes, decide: full init or lightweight filter
   useEffect(() => {
-    if (webviewRef.current && graphDataJson) {
+    if (!webviewRef.current || !graphDataJson) return;
+    const currentData = JSON.parse(graphDataJson);
+
+    // First load or structural change → full init
+    if (!fullDataRef.current ||
+        currentData.nodes.length > fullDataRef.current.nodeCount) {
+      fullDataRef.current = {
+        nodeCount: currentData.nodes.length,
+        linkCount: currentData.links.length,
+      };
       webviewRef.current.injectJavaScript(`
-                try {
-                    window.initGraphData(${JSON.stringify(graphDataJson)});
-                } catch(e) { console.error(e); }
-                true;
-            `);
+        try {
+          window.initGraphData(${JSON.stringify(graphDataJson)});
+        } catch(e) { console.error(e); }
+        true;
+      `);
+    } else {
+      // Timeline filtering → lightweight visibility update
+      const visibleIds = currentData.nodes.map(n => n.id);
+      webviewRef.current.injectJavaScript(`
+        try {
+          window.updateTimeFilter(${JSON.stringify(JSON.stringify(visibleIds))});
+        } catch(e) { console.error(e); }
+        true;
+      `);
     }
   }, [graphDataJson]);
 

@@ -21,11 +21,13 @@ import Animated, {
 } from "react-native-reanimated";
 import { captureRef } from "react-native-view-shot";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 6;
 
 const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
+  const { t } = useLanguage();
   const screenWidth = Dimensions.get("window").width;
   const cropSize = screenWidth;
 
@@ -156,7 +158,10 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
       onConfirm(resultUri);
     } catch (error) {
       console.error("Crop failed", error);
-      Alert.alert("裁剪失败", "请重试");
+      Alert.alert(
+        t("warehouse.detail.cropFailedTitle", "裁剪失败"),
+        t("warehouse.detail.retry", "请重试"),
+      );
     }
   };
 
@@ -172,13 +177,17 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
           }}
         >
           <Bounceable onPress={onClose}>
-            <Text style={{ color: "#FFF", fontSize: 18 }}>取消</Text>
+            <Text style={{ color: "#FFF", fontSize: 18 }}>
+              {t("common.cancel", "取消")}
+            </Text>
           </Bounceable>
           <Text style={{ color: "#FFF", fontSize: 18, fontWeight: "600" }}>
-            自由裁剪
+            {t("warehouse.detail.freeCrop", "自由裁剪")}
           </Text>
           <Bounceable onPress={handleConfirm}>
-            <Text style={{ color: "#FFF", fontSize: 18 }}>完成</Text>
+            <Text style={{ color: "#FFF", fontSize: 18 }}>
+              {t("common.done", "已完成")}
+            </Text>
           </Bounceable>
         </View>
 
@@ -210,7 +219,7 @@ const ImageCropModal = ({ visible, imageUri, onClose, onConfirm }) => {
             </View>
           </GestureDetector>
           <Text style={{ color: "#999", marginTop: 20 }}>
-            单指拖动，双指缩放
+            {t("warehouse.detail.cropInstruction", "单指拖动，双指缩放")}
           </Text>
         </View>
       </SafeAreaView>

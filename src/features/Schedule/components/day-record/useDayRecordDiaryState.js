@@ -5,6 +5,7 @@ import {
   hasMeaningfulMarkdownContent,
   saveDiaryToThoughtsPile,
 } from "@shared/database";
+import { useLanguage } from "@shared/i18n";
 import {
   keyboardAccessoryHideEvent,
   keyboardAccessoryShowEvent,
@@ -20,6 +21,7 @@ const useDayRecordDiaryState = ({
   onDiarySaved,
   initiallyEditing,
 }) => {
+  const { t } = useLanguage();
   const [localContent, setLocalContent] = useState(todayDiary?.content || "");
   const [contentSelection, setContentSelection] = useState({ start: 0, end: 0 });
   const [keyboardVisible, setKeyboardVisible] = useState(Boolean(initiallyEditing));
@@ -101,7 +103,7 @@ const useDayRecordDiaryState = ({
       const hasDiaryContent = hasMeaningfulMarkdownContent(content);
       const savedId = await saveDiaryToThoughtsPile({
         id: diaryIdRef.current,
-        title: selectedDateRef.current || "日记",
+        title: selectedDateRef.current || t("domain.nodeTypes.diary", "日记"),
         content,
         date: selectedDateRef.current,
         images: [],
@@ -121,11 +123,17 @@ const useDayRecordDiaryState = ({
     } catch (e) {
       console.error("DayRecordCard saveNow failed:", e);
       if (showAlert) {
-        Alert.alert("保存失败", "今日记录暂时没有保存成功，请稍后再试。");
+        Alert.alert(
+          t("common.saveFailed", "保存失败"),
+          t(
+            "schedule.dayRecord.saveFailedMessage",
+            "今日记录暂时没有保存成功，请稍后再试。",
+          ),
+        );
       }
       return false;
     }
-  }, []);
+  }, [t]);
 
   const handleTextChange = useCallback(
     (text) => {
@@ -188,7 +196,7 @@ const useDayRecordDiaryState = ({
 
       saveDiaryToThoughtsPile({
         id: diaryIdRef.current,
-        title: selectedDateRef.current || "日记",
+        title: selectedDateRef.current || t("domain.nodeTypes.diary", "日记"),
         content: diaryContent,
         date: selectedDateRef.current,
         images: [],
@@ -210,7 +218,7 @@ const useDayRecordDiaryState = ({
           console.error("DayRecordCard unmount save failed:", e);
         });
     };
-  }, []);
+  }, [t]);
 
   const clearDiarySaveTimer = useCallback(() => {
     clearTimeout(debounceRef.current);

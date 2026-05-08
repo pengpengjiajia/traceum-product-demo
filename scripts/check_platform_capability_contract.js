@@ -153,7 +153,8 @@ requireNotInSource(
 [
   "supportsAppleCalendarSync",
   "supportsAppleReminderSync",
-  'Alert.alert("当前平台暂不支持", "系统日历 / 提醒事项同步当前仅在 iOS 提供。");',
+  't("planning.detail.appleSyncUnsupportedTitle", "当前平台暂不支持")',
+  't("planning.detail.appleSyncUnsupportedMessage", "系统日历 / 提醒事项同步当前仅在 iOS 提供。")',
 ].forEach((snippet) =>
   requireInSource(
     actionDetailSource,

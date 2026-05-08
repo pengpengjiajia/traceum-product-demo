@@ -78,6 +78,7 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | BioDetail 附件栈集中 | MarkdownToolbar、@动作条、@建议列表的 bottom clearance 与主动 scroll 只允许由 `useEditorAccessoryStack` 计算；`BioDetailBody` 只消费结果 |
 | BioDetail 附件栈实测 | `useEditorAccessoryStack` 必须用 `onLayout` 实测 `MentionAssistPanel` 与 MarkdownToolbar 高度；常量只作为初次布局 fallback，禁止只靠固定高度猜测遮挡 |
 | 图片长按删除闭环 | `.image-block` 点击打开预览，长按必须上报 `imageLongPressed` 并由宿主确认删除；底部 `thoughts.images` 缩略图也必须支持长按删除确认；两类当前内容图片的删除确认弹出前都必须 blur WebView + `Keyboard.dismiss()`，禁止键盘留在确认弹窗后面 |
+| 图片预览统一 | BioDetail 文中图片与底部图片预览必须复用 `src/shared/components/ui/ZoomableImagePreviewModal.js`：点击打开、双指缩放/拖动、点空白处关闭；文中图片必须优先使用 WebView 解析后的 `displayUri` 预览，保留原始 `uri` 用于删除和 Markdown 回写，禁止回退到黑屏 `source={string}` 独立预览；图片预览是查看态，打开前必须 blur WebView 并 `Keyboard.dismiss()`，关闭预览不得主动 focus 编辑器或呼出键盘 |
 | 创建后清除 mentionState | `handleCreateNewThought/Entity` 完成后必须 `setMentionState(null)` |
 | BioDetail 保存 owns 双链同步 | `useBioEditor.saveNow` 保存成功后必须集中调用 `syncMentionLinks(id, sourceType, content)`；外部 `onSave` 可额外刷新页面，但不能成为 @双链唯一同步点 |
 | DB mention 解析统一 | `syncMentionLinks` 必须使用 `shared/database/mentionParser.extractMentionTitles`；支持中文标点边界和 `@[[标题]]`，禁止直接 `/@([^\s@]+)/` |

@@ -1,4 +1,4 @@
-# 有径 App — App Store 审核说明
+# Traceum App — App Store 审核说明
 
 > 最后更新：2026-05-07
 

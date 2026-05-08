@@ -2,13 +2,16 @@ export function buildDocumentEditorImageRuntime() {
   return `
       function imagePayloadFromFigure(figure) {
         if (!figure) return null;
-        var src = figure.getAttribute("data-src") || figure.querySelector("img")?.getAttribute("src") || "";
+        var image = figure.querySelector("img");
+        var src = figure.getAttribute("data-src") || image?.getAttribute("src") || "";
+        var displaySrc = image?.getAttribute("src") || src;
         var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(".image-block"));
         var imageIndex = imageBlocks.indexOf(figure);
         var range = getMarkdownRangeForBlock(figure);
         var raw = range?.raw || "![](" + src + ")";
         return {
           uri: src,
+          displayUri: displaySrc,
           raw: raw,
           globalStart: range ? range.globalStart : null,
           globalEnd: range ? range.globalEnd : null,
@@ -60,11 +63,13 @@ export function buildDocumentEditorImageRuntime() {
         var figure = event.target.closest && event.target.closest(".image-block");
         if (!figure) return false;
         event.preventDefault();
+        event.stopPropagation();
         if (imageLongPressFired && figure === imageLongPressFigure) {
           imageLongPressFired = false;
           imageLongPressFigure = null;
           return true;
         }
+        blurEditorForImageModal();
         postImageEvent("imagePressed", figure);
         return true;
       }

@@ -12,6 +12,9 @@ import { View, Text, ScrollView, StyleSheet, Dimensions } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
+import { LANGUAGE_MODES } from "@shared/i18n/translations";
+import { formatActionCount, formatProjectCount } from "@shared/i18n/domainLabels";
 import {
   MONTHS,
   GANTT_LAYOUT,
@@ -29,6 +32,7 @@ const GanttChart = ({
   getActiveActions,
 }) => {
   const ac = useAdaptiveColors("schedule");
+  const { language, t } = useLanguage();
   const config = GANTT_LAYOUT;
   const g = useMemo(() => makeGanttStyles(ac), [ac]);
   const timelineRef = useRef(null);
@@ -39,8 +43,8 @@ const GanttChart = ({
   }, []);
 
   const blocks = useMemo(
-    () => buildBlocks(goalGroups, getActiveActions, config),
-    [config, getActiveActions, goalGroups],
+    () => buildBlocks(goalGroups, getActiveActions, config, t),
+    [config, getActiveActions, goalGroups, t],
   );
 
   const rangeStart = useMemo(
@@ -65,12 +69,19 @@ const GanttChart = ({
       const monthStartX = diffDays(rangeStart, current) * config.dayWidth;
       const monthEnd = new Date(current.getFullYear(), current.getMonth() + 1, 0);
       const monthWidth = (diffDays(current, monthEnd) + 1) * config.dayWidth;
+      const monthLabel =
+        language === LANGUAGE_MODES.EN
+          ? new Intl.DateTimeFormat("en-US", { month: "short" }).format(current)
+          : MONTHS[current.getMonth()];
 
       result.push({
         key: `${current.getFullYear()}-${current.getMonth()}`,
         x: monthStartX,
         width: monthWidth,
-        label: `${String(current.getFullYear()).slice(2)}.${MONTHS[current.getMonth()]}`,
+        label:
+          language === LANGUAGE_MODES.EN
+            ? `${String(current.getFullYear()).slice(2)} ${monthLabel}`
+            : `${String(current.getFullYear()).slice(2)}.${monthLabel}`,
         isCurrent:
           current.getMonth() === today.getMonth() &&
           current.getFullYear() === today.getFullYear(),
@@ -80,7 +91,7 @@ const GanttChart = ({
     }
 
     return result;
-  }, [config.dayWidth, rangeEnd, rangeStart, today]);
+  }, [config.dayWidth, language, rangeEnd, rangeStart, today]);
 
   const handleLayout = () => {
     const offsetX = Math.max(0, todayX - (SCREEN_W - config.labelWidth) / 2);
@@ -90,7 +101,7 @@ const GanttChart = ({
   if (blocks.length === 0) {
     return (
       <EmptyStateBlock
-        title="暂无目标数据"
+        title={t("planning.detail.noGoalData", "暂无目标数据")}
         style={g.empty}
         titleStyle={[g.emptyText, { marginTop: 0, fontWeight: "400" }]}
       />
@@ -122,7 +133,7 @@ const GanttChart = ({
                       {block.label}
                     </Text>
                     <Text style={g.goalLabelMeta} numberOfLines={1}>
-                      {block.projectCount} 个项目 · {block.actionCount} 个行动
+                      {formatProjectCount(t, block.projectCount)} · {formatActionCount(t, block.actionCount)}
                     </Text>
                   </View>
                 </>
@@ -135,7 +146,9 @@ const GanttChart = ({
                     {block.label}
                   </Text>
                   <Text style={g.projectLabelMeta} numberOfLines={1}>
-                    {block.actionCount > 0 ? `${block.actionCount} 个行动` : "待拆解行动"}
+                    {block.actionCount > 0
+                      ? formatActionCount(t, block.actionCount)
+                      : t("planning.noActionsYet", "还没有拆成行动")}
                   </Text>
                 </View>
               )}

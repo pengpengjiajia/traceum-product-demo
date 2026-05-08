@@ -7,7 +7,9 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import { getEntityValueMuseumItems } from "@shared/database";
+import { getWarehouseStatusLabel } from "../utils/displayLabels";
 
 const formatCurrency = (value, fallback = "¥0") => {
   const amount = Number(value || 0);
@@ -20,12 +22,14 @@ const formatCurrency = (value, fallback = "¥0") => {
   return `¥${Math.round(amount).toLocaleString("zh-CN")}`;
 };
 
-const formatDailyCurrency = (value, fallback = "¥0/天") => {
+const formatDailyCurrency = (value, t, fallback = null) => {
   const amount = Number(value || 0);
-  if (!Number.isFinite(amount) || amount <= 0) return fallback;
-  if (amount >= 10000) return `${formatCurrency(amount)}/天`;
-  if (amount >= 100) return `¥${Math.round(amount).toLocaleString("zh-CN")}/天`;
-  return `¥${amount.toFixed(amount >= 10 ? 1 : 2)}/天`;
+  const daySuffix = t("profile.valueMuseum.perDay", "/天");
+  const emptyValue = fallback || `¥0${daySuffix}`;
+  if (!Number.isFinite(amount) || amount <= 0) return emptyValue;
+  if (amount >= 10000) return `${formatCurrency(amount)}${daySuffix}`;
+  if (amount >= 100) return `¥${Math.round(amount).toLocaleString("zh-CN")}${daySuffix}`;
+  return `¥${amount.toFixed(amount >= 10 ? 1 : 2)}${daySuffix}`;
 };
 
 const formatShortDate = (dateStr) => {
@@ -35,7 +39,7 @@ const formatShortDate = (dateStr) => {
   return `${Number(month)}.${Number(day)}`;
 };
 
-const formatValuePeriod = (item) => {
+const formatValuePeriod = (item, t) => {
   const start = formatShortDate(item.valueStartDate || item.date);
   if (!start) return "";
 
@@ -44,48 +48,57 @@ const formatValuePeriod = (item) => {
     return end ? `${start}-${end}` : start;
   }
 
-  return `${start}-至今`;
+  return `${start}-${t("profile.valueMuseum.untilNow", "至今")}`;
 };
 
-const formatHeldDays = (days) => {
+const formatHeldDays = (days, t) => {
   const value = Number(days || 0);
   if (!Number.isFinite(value) || value <= 0) return "";
-  return `持有 ${value} 天`;
+  return t("profile.valueMuseum.heldDays", "持有 {{count}} 天", { count: value });
 };
 
-const ValueSummary = ({ summary, colors, lineColor }) => (
+const ValueSummary = ({ summary, colors, lineColor, t }) => (
   <View style={[styles.summaryCard, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-    <Text style={[styles.summaryEyebrow, { color: colors.secondaryText }]}>日均持有总价</Text>
+    <Text style={[styles.summaryEyebrow, { color: colors.secondaryText }]}>
+      {t("profile.valueMuseum.summaryEyebrow", "日均持有总价")}
+    </Text>
     <Text style={[styles.summaryValue, { color: colors.primaryText }]}>
-      {formatDailyCurrency(summary.totalDailyValue)}
+      {formatDailyCurrency(summary.totalDailyValue, t)}
     </Text>
     <View style={styles.summaryStats}>
       <View style={[styles.summaryPill, { backgroundColor: colors.background, borderColor: lineColor }]}>
         <Text style={[styles.summaryPillValue, { color: colors.primaryText }]}>{summary.count}</Text>
-        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>价值记录</Text>
+        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>
+          {t("profile.valueMuseum.recordsLabel", "价值记录")}
+        </Text>
       </View>
       <View style={[styles.summaryPill, { backgroundColor: colors.background, borderColor: lineColor }]}>
         <Text style={[styles.summaryPillValue, { color: colors.primaryText }]}>
           {formatCurrency(summary.totalValue)}
         </Text>
-        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>总价值</Text>
+        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>
+          {t("profile.valueMuseum.totalValueLabel", "总价值")}
+        </Text>
       </View>
     </View>
   </View>
 );
 
-const EmptyState = ({ colors }) => (
+const EmptyState = ({ colors, t }) => (
   <View style={styles.emptyState}>
     <Ionicons name="pricetag-outline" size={26} color={colors.secondaryText} />
-    <Text style={[styles.emptyTitle, { color: colors.primaryText }]}>尚无价值记录</Text>
+    <Text style={[styles.emptyTitle, { color: colors.primaryText }]}>
+      {t("profile.valueMuseum.emptyTitle", "尚无价值记录")}
+    </Text>
     <Text style={[styles.emptySubtitle, { color: colors.secondaryText }]}>
-      同时记录日期和价格后会出现在这里
+      {t("profile.valueMuseum.emptySubtitle", "同时记录日期和价格后会出现在这里")}
     </Text>
   </View>
 );
 
 export default function EntityValueMuseumScreen({ navigation }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const colors = theme.colors;
   const lineColor = colors.line || colors.backgroundSecondary || "#E5E5EA";
   const [items, setItems] = useState([]);
@@ -100,9 +113,12 @@ export default function EntityValueMuseumScreen({ navigation }) {
       setItems(nextItems);
     } catch (error) {
       console.error("Failed to load entity value museum", error);
-      Alert.alert("加载失败", "实体价值馆暂时无法打开，请稍后再试。");
+      Alert.alert(
+        t("profile.alerts.loadFailedTitle", "加载失败"),
+        t("profile.alerts.entityValueMuseumLoadFailed", "实体价值馆暂时无法打开，请稍后再试。"),
+      );
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -132,27 +148,36 @@ export default function EntityValueMuseumScreen({ navigation }) {
             iconStyle={{ marginLeft: -2 }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           />
-          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>实体价值馆</Text>
+          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>
+            {t("settings.items.entityValueMuseum", "实体价值馆")}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
-        <ValueSummary summary={summary} colors={colors} lineColor={lineColor} />
+        <ValueSummary summary={summary} colors={colors} lineColor={lineColor} t={t} />
       </View>
     ),
-    [colors, lineColor, navigation, summary],
+    [colors, lineColor, navigation, summary, t],
   );
 
   const renderItem = useCallback(
     ({ item }) => {
       const meta = [
-        formatValuePeriod(item),
-        formatHeldDays(item.heldDays),
-        item.status === "告别" ? "已告别" : item.status,
+        formatValuePeriod(item, t),
+        formatHeldDays(item.heldDays, t),
+        item.status === "告别"
+          ? t("profile.valueMuseum.farewellStatus", "已告别")
+          : getWarehouseStatusLabel(item.status, t),
       ].filter(Boolean);
 
       return (
         <Bounceable
           scaleTo={0.98}
-          onPress={() => navigation.navigate("AddItem", { item, categoryTitle: "实体详情" })}
+          onPress={() =>
+            navigation.navigate("AddItem", {
+              item,
+              categoryTitle: t("profile.valueMuseum.entityDetail", "实体详情"),
+            })
+          }
           style={[
             styles.valueRow,
             { backgroundColor: colors.card, borderColor: lineColor, shadowColor: colors.primaryText },
@@ -173,7 +198,7 @@ export default function EntityValueMuseumScreen({ navigation }) {
           )}
           <View style={styles.itemBody}>
             <Text style={[styles.itemTitle, { color: colors.primaryText }]} numberOfLines={2}>
-              {item.title || "未命名实体"}
+              {item.title || t("profile.valueMuseum.unnamedEntity", "未命名实体")}
             </Text>
             <Text style={[styles.itemMeta, { color: colors.secondaryText }]} numberOfLines={1}>
               {meta.join(" · ")}
@@ -181,17 +206,19 @@ export default function EntityValueMuseumScreen({ navigation }) {
           </View>
           <View style={styles.priceBlock}>
             <Text style={[styles.dailyValueText, { color: colors.primaryText }]} numberOfLines={1}>
-              {formatDailyCurrency(item.dailyValue)}
+              {formatDailyCurrency(item.dailyValue, t)}
             </Text>
             <Text style={[styles.priceText, { color: colors.secondaryText }]} numberOfLines={1}>
-              总价 {formatCurrency(item.priceValue)}
+              {t("profile.valueMuseum.totalPrice", "总价 {{value}}", {
+                value: formatCurrency(item.priceValue),
+              })}
             </Text>
             <Ionicons name="chevron-forward" size={16} color={colors.secondaryText} />
           </View>
         </Bounceable>
       );
     },
-    [colors, lineColor, navigation],
+    [colors, lineColor, navigation, t],
   );
 
   return (
@@ -202,7 +229,7 @@ export default function EntityValueMuseumScreen({ navigation }) {
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
           ListHeaderComponent={renderHeader}
-          ListEmptyComponent={<EmptyState colors={colors} />}
+          ListEmptyComponent={<EmptyState colors={colors} t={t} />}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           initialNumToRender={10}

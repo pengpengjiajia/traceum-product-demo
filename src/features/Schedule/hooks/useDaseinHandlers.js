@@ -15,6 +15,7 @@ import {
     createActionThought,
     saveDiaryToThoughtsPile,
     deleteFocusSessionsByPlanDate,
+    removeHabitLog,
     saveFocusSession,
 } from '@shared/database';
 import { syncMentionLinks } from "@shared/database";
@@ -127,6 +128,14 @@ const useDaseinHandlers = ({
 
     const handleEnergyFill = useCallback(async (actionId, minutes) => {
         const dateStr = selectedDate || getTodayDate();
+        if (minutes <= 0) {
+            await removeHabitLog(actionId, dateStr);
+            await deleteFocusSessionsByPlanDate(actionId, dateStr);
+            loadFocusStats();
+            onRefresh?.();
+            return { cancelled: true, resetToZero: true };
+        }
+
         const isAlreadyChecked = habitLogs[actionId]?.has(dateStr);
         if (!isAlreadyChecked) {
             const result = await onCheckIn(actionId, dateStr, { source: "durationScrub" });

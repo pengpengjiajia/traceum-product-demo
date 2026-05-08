@@ -4,7 +4,7 @@
  * 以时间范围回看专注变化，并进入回望馆里的沉淀空间。
  */
 
-import React, { useState, useCallback, useRef } from "react";
+import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -16,9 +16,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { getFocusReviewByRange } from "@shared/database/pomodoro";
 import {
+  getFocusMuseumDayTraces,
   getReviewEntityMuseumStats,
   getReviewMuseumStats,
 } from "@shared/database/review";
@@ -30,9 +32,9 @@ import { createDataCenterStyles } from "./DataCenterScreen.styles";
 const styles = createDataCenterStyles();
 
 const RANGE_OPTIONS = [
-  { id: "7d", label: "近7日", days: 7 },
-  { id: "30d", label: "近30日", days: 30 },
-  { id: "90d", label: "近90日", days: 90 },
+  { id: "7d", labelKey: "profile.reviewRanges.last7", fallbackLabel: "近7日", days: 7 },
+  { id: "30d", labelKey: "profile.reviewRanges.last30", fallbackLabel: "近30日", days: 30 },
+  { id: "90d", labelKey: "profile.reviewRanges.last90", fallbackLabel: "近90日", days: 90 },
 ];
 
 const shiftDate = (days) => {
@@ -47,22 +49,19 @@ const resolveSelectedDate = (focusReview, currentDate) => {
     return currentDate;
   }
 
-  return (
-    [...days]
-      .reverse()
-      .find((day) => (day.minutes || 0) > 0 || (day.sessionCount || 0) > 0)?.date ||
-    days[days.length - 1]?.date ||
-    null
-  );
+  return null;
 };
 
-export default function DataCenterScreen({ navigation }) {
+export default function DataCenterScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const colors = theme.colors;
+  const focusMuseumOnly = route?.params?.focusMuseumOnly === true;
 
   const [focusReview, setFocusReview] = useState(null);
   const [entityMuseumStats, setEntityMuseumStats] = useState(null);
   const [reviewMuseumStats, setReviewMuseumStats] = useState(null);
+  const [selectedDayTraces, setSelectedDayTraces] = useState(null);
   const [rangeId, setRangeId] = useState("30d");
   const [selectedDate, setSelectedDate] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -71,6 +70,14 @@ export default function DataCenterScreen({ navigation }) {
 
   const accentColor = colors.accent || "#007AFF";
   const lineColor = colors.line || colors.backgroundSecondary || "#E5E5EA";
+  const rangeOptions = useMemo(
+    () =>
+      RANGE_OPTIONS.map((option) => ({
+        ...option,
+        label: t(option.labelKey, option.fallbackLabel),
+      })),
+    [t],
+  );
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -82,8 +89,8 @@ export default function DataCenterScreen({ navigation }) {
       const reviewStartDate = shiftDate(-(selectedRange.days - 1));
       const [review, entityStats, museumStats] = await Promise.all([
         getFocusReviewByRange(reviewStartDate, reviewEndDate),
-        getReviewEntityMuseumStats(),
-        getReviewMuseumStats(),
+        focusMuseumOnly ? Promise.resolve(null) : getReviewEntityMuseumStats(),
+        focusMuseumOnly ? Promise.resolve(null) : getReviewMuseumStats(),
       ]);
 
       setFocusReview(review);
@@ -92,7 +99,10 @@ export default function DataCenterScreen({ navigation }) {
       setSelectedDate((current) => resolveSelectedDate(review, current));
     } catch (error) {
       console.error("[DataCenterScreen] loadAll failed:", error);
-      Alert.alert("加载失败", "回望数据加载失败，请稍后重试。");
+      Alert.alert(
+        t("profile.alerts.loadFailedTitle", "加载失败"),
+        t("profile.alerts.reviewLoadFailed", "回望数据加载失败，请稍后重试。"),
+      );
     } finally {
       setLoading(false);
       Animated.timing(fadeAnim, {
@@ -101,7 +111,7 @@ export default function DataCenterScreen({ navigation }) {
         useNativeDriver: true,
       }).start();
     }
-  }, [fadeAnim, rangeId]);
+  }, [fadeAnim, focusMuseumOnly, rangeId, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,6 +119,35 @@ export default function DataCenterScreen({ navigation }) {
       return () => fadeAnim.setValue(0);
     }, [fadeAnim, loadAll]),
   );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!selectedDate) {
+      setSelectedDayTraces(null);
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    setSelectedDayTraces(null);
+    getFocusMuseumDayTraces(selectedDate)
+      .then((traces) => {
+        if (isMounted) {
+          setSelectedDayTraces(traces);
+        }
+      })
+      .catch((error) => {
+        console.error("[DataCenterScreen] load selected day traces failed:", error);
+        if (isMounted) {
+          setSelectedDayTraces({ date: selectedDate, entities: [], thoughts: [] });
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedDate]);
 
   return (
     <SafeAreaView edges={["top"]} style={[styles.container, { backgroundColor: colors.background }]}>
@@ -120,7 +159,11 @@ export default function DataCenterScreen({ navigation }) {
           iconStyle={{ marginLeft: -2 }}
           hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
         />
-        <Text style={[styles.headerTitle, { color: colors.primaryText }]}>回望</Text>
+        <Text style={[styles.headerTitle, { color: colors.primaryText }]}>
+          {focusMuseumOnly
+            ? t("settings.items.focusMuseum", "专注馆")
+            : t("settings.items.review", "回望")}
+        </Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -138,12 +181,14 @@ export default function DataCenterScreen({ navigation }) {
             entityMuseumStats={entityMuseumStats}
             reviewMuseumStats={reviewMuseumStats}
             selectedDate={selectedDate}
+            selectedDayTraces={selectedDayTraces}
             onSelectDate={setSelectedDate}
-            rangeOptions={RANGE_OPTIONS}
+            rangeOptions={rangeOptions}
             activeRangeId={rangeId}
             onRangeChange={setRangeId}
             accentColor={accentColor}
             lineColor={lineColor}
+            showReviewMuseumCard={!focusMuseumOnly}
           />
         </Animated.View>
       )}

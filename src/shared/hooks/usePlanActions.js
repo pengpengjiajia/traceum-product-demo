@@ -23,6 +23,7 @@ export const usePlanActions = ({
     loadPlans,
     upgradeSourceHabit,
     setUpgradeSourceHabit,
+    t,
 }) => {
     // 创建行动提交（支持 startTime/endTime）；行动单位只来自关联实体，不写 plans.unit_template。
     const handleCreateHabitSubmit = useCallback(
@@ -96,13 +97,17 @@ export const usePlanActions = ({
 
     // 新建独立项目
     const handleAddStandaloneProject = useCallback(() => {
-        prompt("新建项目", "输入项目名称", async (text) => {
+        prompt(
+            t ? t("planning.create.addProjectTitle", "新建项目") : "新建项目",
+            t ? t("planning.detail.enterProjectName", "输入项目名称") : "输入项目名称",
+            async (text) => {
             if (text && text.trim()) {
                 await addProject(null, text.trim(), null);
                 loadPlans();
             }
-        });
-    }, [loadPlans]);
+            },
+        );
+    }, [loadPlans, t]);
 
     return {
         handleCreateHabitSubmit,

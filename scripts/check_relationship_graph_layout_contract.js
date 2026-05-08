@@ -4,14 +4,8 @@ const fs = require("fs");
 const path = require("path");
 
 const rootDir = path.resolve(__dirname, "..");
-const graphHtmlPath = path.join(
-  rootDir,
-  "src/shared/components/charts/graphViewHtml.js",
-);
-const graphViewPath = path.join(
-  rootDir,
-  "src/shared/components/charts/GraphView.js",
-);
+const graphHtmlPath = path.join(rootDir, "src/shared/components/charts/graphViewHtml.js");
+const graphViewPath = path.join(rootDir, "src/shared/components/charts/GraphView.js");
 const relationshipGraphSkillPath = path.join(
   rootDir,
   ".agents/skills/eng-relationship-graph/SKILL.md",
@@ -35,8 +29,48 @@ const normalizeAngle = (angle) => {
 };
 
 const angleOf = (node) => Math.atan2(node.y, node.x);
+const radiusOf = (node) => Math.sqrt(node.x * node.x + node.y * node.y);
 const angleDiff = (a, b) => Math.abs(normalizeAngle(a - b));
-const unwrapAround = (angle, center) => center + normalizeAngle(angle - center);
+const nodesById = (nodes) =>
+  Object.fromEntries(nodes.map((node) => [String(node.id), node]));
+const maxNodeMovement = (before, after) => {
+  const byId = nodesById(after);
+  return Math.max(
+    ...before.map((node) => {
+      const next = byId[String(node.id)];
+      if (!next) return 0;
+      return Math.hypot(next.x - node.x, next.y - node.y);
+    }),
+  );
+};
+const getCircularGaps = (ringNodes) => {
+  const angles = ringNodes
+    .map(angleOf)
+    .map((angle) => (angle < 0 ? angle + Math.PI * 2 : angle))
+    .sort((a, b) => a - b);
+  return angles.map((angle, index) => {
+    const next = angles[(index + 1) % angles.length];
+    return index === angles.length - 1
+      ? next + Math.PI * 2 - angle
+      : next - angle;
+  });
+};
+const assertRingIsUniform = (nodes, label, maxGap, minGap) => {
+  const gaps = getCircularGaps(nodes);
+  assert(gaps.length === nodes.length, `${label} should expose every node gap.`);
+  assert(
+    Math.max(...gaps) < maxGap && Math.min(...gaps) > minGap,
+    `${label} must stay full-circle uniform. Gaps=${gaps.join(",")}`,
+  );
+};
+const assertRingHasNaturalBand = (nodes, label, minRange) => {
+  const radii = nodes.map(radiusOf);
+  const radiusRange = Math.max(...radii) - Math.min(...radii);
+  assert(
+    radiusRange > minRange,
+    `${label} must render as a natural band, not a geometric circle. Radius range=${radiusRange}`,
+  );
+};
 const segmentDirection = (a, b, c) =>
   (c.x - a.x) * (b.y - a.y) - (b.x - a.x) * (c.y - a.y);
 const segmentsCross = (a, b, c, d) => {
@@ -70,6 +104,45 @@ const countLinkCrossings = (nodes, links) => {
   }
   return count;
 };
+const projectPointToSegment = (point, a, b) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (!Number.isFinite(lenSq) || lenSq <= 0.0001) {
+    return { distance: Infinity, t: 0 };
+  }
+  const rawT = ((point.x - a.x) * dx + (point.y - a.y) * dy) / lenSq;
+  const t = Math.max(0, Math.min(1, rawT));
+  const closestX = a.x + dx * t;
+  const closestY = a.y + dy * t;
+  const distX = point.x - closestX;
+  const distY = point.y - closestY;
+  return {
+    distance: Math.sqrt(distX * distX + distY * distY),
+    t,
+  };
+};
+const countLinkNodeIntrusions = (nodes, links, minClearance = 15) => {
+  const byId = nodesById(nodes);
+  let count = 0;
+  for (const link of links) {
+    const sourceId = String(link.source);
+    const targetId = String(link.target);
+    const source = byId[sourceId];
+    const target = byId[targetId];
+    if (!source || !target) continue;
+
+    for (const node of nodes) {
+      const nodeId = String(node.id);
+      if (nodeId === sourceId || nodeId === targetId) continue;
+      const projected = projectPointToSegment(node, source, target);
+      if (projected.t > 0.08 && projected.t < 0.92 && projected.distance < minClearance) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+};
 
 const createHarness = () => {
   const start = source.indexOf("const NODE_COLORS =");
@@ -81,11 +154,13 @@ const createHarness = () => {
   const layoutSource = source.slice(start, end);
   const factory = new Function(`
 ${layoutSource}
+const alphaCalls = [];
+let tickCalls = 0;
 function createSimulation() {
   return {
-    tick() {},
+    tick() { tickCalls += 1; },
     restart() {},
-    setAlpha() {},
+    setAlpha(alpha) { alphaCalls.push(alpha); },
   };
 }
 return {
@@ -94,6 +169,8 @@ return {
   getRing: (node) => getRingRadius(node.type, node),
   getNodes: () => nodes.map((node) => ({ ...node })),
   getCamera: () => ({ camX, camY, camScale }),
+  getAlphaCalls: () => alphaCalls.slice(),
+  getTickCalls: () => tickCalls,
   setCamera: (x, y, scale) => { camX = x; camY = y; camScale = scale; },
 };
 `);
@@ -115,186 +192,103 @@ return {
   initGraph,
   tick: () => sim.tick(),
   getNodes: () => nodes.map((node) => ({ ...node })),
+  getRenderNodes: (timeMs) => nodes.map((node) => ({ ...node, ...getRenderNodePosition(node, timeMs) })),
 };
 `);
 
   return factory();
 };
 
-const nodesById = (nodes) =>
-  Object.fromEntries(nodes.map((node) => [String(node.id), node]));
-
-const fullGraph = {
-  nodes: [
-    { id: "goal-1", title: "Goal", type: "goal" },
-    { id: "thought-1", title: "Thought", type: "thought" },
-    { id: "item-1", title: "Item", type: "item" },
-    {
-      id: "uncategorized-1",
-      title: "Uncategorized",
-      type: "item",
-      isUncategorizedEmergent: true,
-      uncategorizedProgress: 0.5,
-    },
-    { id: "thought-2", title: "Other", type: "thought" },
-  ],
-  links: [
-    { source: "goal-1", target: "thought-1", relationKind: "plan_parent" },
-    { source: "thought-1", target: "item-1", linkOrigin: "mention" },
-  ],
-};
-
-const timeSliceGraph = {
-  nodes: [
-    { id: "goal-1", title: "Goal", type: "goal" },
-    { id: "thought-1", title: "Thought", type: "thought" },
-    {
-      id: "uncategorized-1",
-      title: "Uncategorized",
-      type: "item",
-      isUncategorizedEmergent: true,
-      uncategorizedProgress: 0.5,
-    },
-    { id: "thought-2", title: "Other", type: "thought" },
-  ],
-  links: [
-    { source: "goal-1", target: "thought-1", relationKind: "plan_parent" },
-  ],
-};
-
-const fanOutGraph = {
-  nodes: [
-    { id: "thought-hub", title: "Hub", type: "thought" },
-    { id: "item-a", title: "Item A", type: "item" },
-    { id: "item-b", title: "Item B", type: "item" },
-    { id: "item-c", title: "Item C", type: "item" },
-    { id: "item-d", title: "Item D", type: "item" },
-  ],
-  links: ["item-a", "item-b", "item-c", "item-d"].map((itemId) => ({
-    source: "thought-hub",
-    target: itemId,
-    linkOrigin: "mention",
-  })),
-};
-
-const planningHierarchyGraph = {
-  nodes: [
-    { id: "goal-root", title: "Goal", type: "goal" },
-    { id: "stage-a", title: "Stage A", type: "stage" },
-    { id: "project-a1", title: "Project A1", type: "project" },
-    { id: "project-a2", title: "Project A2", type: "project" },
-    { id: "stage-b", title: "Stage B", type: "stage" },
-    { id: "project-b1", title: "Project B1", type: "project" },
-  ],
-  links: [
-    { source: "goal-root", target: "stage-a", relationKind: "stage_parent" },
-    { source: "stage-a", target: "project-a1", relationKind: "stage_project" },
-    { source: "stage-a", target: "project-a2", relationKind: "stage_project" },
-    { source: "goal-root", target: "stage-b", relationKind: "stage_parent" },
-    { source: "stage-b", target: "project-b1", relationKind: "stage_project" },
-  ],
-};
-
-const crossRingOrderingGraph = {
-  nodes: [
-    { id: "goal-a", title: "A Goal", type: "goal" },
-    { id: "goal-b", title: "B Goal", type: "goal" },
-    { id: "thought-a", title: "A Thought", type: "thought" },
-    { id: "thought-b", title: "B Thought", type: "thought" },
-  ],
-  links: [
-    { source: "goal-a", target: "goal-b", relationKind: "related" },
-    { source: "goal-a", target: "thought-b", relationKind: "mention" },
-    { source: "goal-b", target: "thought-a", relationKind: "mention" },
-  ],
-};
-
 [
-  "COMPONENT_DENSE_RING_WEIGHT",
-  "RING_DENSITY_ANGLE_STEP",
-  "PLANNING_CORE_ANGLE_STEP",
-  "RING_MIN_ANGLE_GAP",
-  "NEIGHBOR_ANGLE_WEIGHT",
-  "CROSS_RING_NEIGHBOR_WEIGHT",
-  "CROSS_RING_CACHE_WEIGHT",
-  "CROSS_RING_LAYOUT_TETHER",
-  "CROSS_RING_POST_BLEND",
-  "CROSS_RING_POST_MIN_DIFF",
-  "PLANNING_HIERARCHY_NEIGHBOR_WEIGHT",
-  "PLANNING_HIERARCHY_CACHE_WEIGHT",
-  "PLANNING_HIERARCHY_LAYOUT_TETHER",
+  "RING_START_ANGLE",
+  "RING_UNIFORM_TETHER",
+  "GRAPH_INITIAL_SETTLE_ALPHA",
+  "GRAPH_INITIAL_SETTLE_TICKS",
+  "GRAPH_REFRESH_SETTLE_ALPHA",
+  "GRAPH_REFRESH_SETTLE_TICKS",
+  "GRAPH_ENTRY_ALPHA",
+  "GRAPH_REFRESH_ALPHA",
+  "GRAPH_DRAG_RESTART_ALPHA",
+  "getNaturalSlotPlacement",
+  "getRenderNodePosition",
+  "angleJitter",
+  "radiusJitter",
+  "restRing",
+  "settleSimulation",
+  "sim.setAlpha(graphAlpha)",
+  "let alpha = 0",
+  "diff * 0.15 * alpha",
+  "(minDist - d) / d * 0.5 * alpha",
+  "(minD - d) / d * 0.3 * alpha",
+  "SAME_RING_LINK_PULL = 0",
   "PLANNING_HIERARCHY_LINK_PULL",
-  "PLANNING_HIERARCHY_RADIUS_JITTER",
-  "CACHE_ANGLE_WEIGHT",
-  "FAN_OUT_ANGLE_STEP",
+  "CROSS_RING_LINK_PULL",
+  "LAYOUT_EDGE_LENGTH_WEIGHT",
+  "LAYOUT_CROSSING_PENALTY",
+  "LAYOUT_NODE_INTRUSION_PENALTY",
   "NODE_COLORS",
   "getNodeColor",
   "NODE_R",
-  "CATEGORY_LEVEL_1_R",
-  "CATEGORY_LEVEL_2_R",
-  "CATEGORY_LEVEL_3_R",
   "GOAL_R",
   "PROJECT_R",
-  "STAGE_R",
-  "CATEGORY_ROOT_RING_OFFSET",
-  "category_depth",
-  "getCategoryRingRadius",
-  "OUTER_RING_UNIFORM_MIN_RADIUS",
-  "OUTER_RING_UNIFORM_TETHER",
-  "rebalanceOuterRings",
+  "getRingRadius",
+  "getHierarchyOrder",
+  "getStableRingOrder",
+  "getRingOrder",
+  "getRingStartAngle",
+  "getNearestSlotIndex",
+  "buildCandidateSwapPairs",
+  "getLayoutCost",
+  "getLinkNodeIntrusionCost",
+  "optimizeRingOrders",
+  "segmentsCross",
+  "projectPointToSegment",
   "uniformRingAngle",
   "shortestGraphAngle",
-  "HIERARCHY_RELATION_KINDS",
-  "getHierarchyOrder",
-  "orderRingNodes",
-  "getNeighborAnchorAngle",
-  "circularMeanAngle",
-  "orderByNeighborAnchors",
-  "applyPostOuterCrossRingAnchors",
-  "usesNeighborOrder",
-  "layoutAngle",
-  "layoutTether",
+  "renderNodeMap",
   "ctx.lineTo",
-  "spreadRingAngles",
-  "getFanOutOffset",
 ].forEach((snippet) => {
-  assert(source.includes(snippet), `Graph layout must keep anti-overlap layout primitive: ${snippet}`);
+  assert(source.includes(snippet), `Graph layout must keep uniform-ring primitive: ${snippet}`);
 });
+
 [
   "图谱初始布局防纠缠",
-  "同源多边 fan-out",
-  "环内最小角距",
-  "缓存角度不得压过防纠缠结果",
-  "规划核心同环节点优先按",
-  "更大的核心角距",
-  "软角度牵引",
-  "核心层级顺序不得被布局缓存覆盖",
-  "跨环节点必须先按已放置邻居的角度排序",
-  "外层实体/分类环均匀化时必须保留原始锚点方向",
-  "想法环还要反向参考外层连接点做二次轻锚定",
+  "所有真实节点在各自环带内保持全圆方向均匀",
+  "环是语义环带，不是可见几何圆圈",
+  "禁止首屏出现规整同心圆",
+  "预结算后的自然分散环带",
+  "受控的自然漂动过程",
+  "固定环槽位",
+  "边长、交叉和线穿节点",
+  "禁止入场散开动画",
+  "不使用隐藏容器聚类或连通分量扇区",
+  "真实连接只能作为弱力模拟参考",
   "所有关系线统一使用直线",
   "禁止为了掩盖布局问题改成曲线",
   "既定原色板",
   "节点内部不得绘制无语义小圆点",
-  "结构锚点小幅放大",
-  "分类层级主要通过位置表达",
-  "外层实体/分类环必须做全环均匀化",
+  "结构容器节点不得进入图谱",
+  "隐藏容器不做聚类牵引",
+  "所有可见环全圆方向均匀",
   "未分类实体也归入实体环",
-  "不再放到更外层",
 ].forEach((snippet) => {
   assert(
     relationshipGraphSkill.includes(snippet),
-    `Relationship graph skill must document anti-overlap layout contract: ${snippet}`,
+    `Relationship graph skill must document uniform non-cluster layout contract: ${snippet}`,
   );
 });
+
 [
-  "#E07A5F",
-  "#5C8EBC",
-  "#8E9EAB",
-  "#999999",
+  "#2C7BAF",
+  "#5EA0CB",
+  "#92C2E0",
+  "#B5C5CD",
+  "#CCD5DA",
+  "#AAAAAA",
 ].forEach((paletteColor) => {
   assert(source.includes(paletteColor), `Graph node palette must keep established color ${paletteColor}.`);
 });
+
 [
   "highlight:",
   "visual.highlight",
@@ -309,9 +303,40 @@ const crossRingOrderingGraph = {
   "drawLinkPath",
   "uncategorizedThird",
   "uncategorizedProgress || 0) * 90",
+  "CLUSTER_GROUP_GAP_RATIO",
+  "clusterKey",
+  "graph_cluster_key",
+  "orderBucketByClusters",
+  "rebalanceClusteredThoughtRings",
+  "applyPostOuterCrossRingAnchors",
+  "OUTER_RING_UNIFORM_MIN_RADIUS",
+  "COMPONENT_DENSE_RING_WEIGHT",
+  "COMPONENT_SECTOR",
+  "RING_SPAN_RATIO",
+  "RING_DENSITY_ANGLE_STEP",
+  "NEIGHBOR_ANGLE_WEIGHT",
+  "CROSS_RING_NEIGHBOR_WEIGHT",
+  "CROSS_RING_CACHE_WEIGHT",
+  "CROSS_RING_LAYOUT_TETHER",
+  "buildComponents",
+  "bfsOrder",
+  "orderByNeighborAnchors",
+  "getFanOutOffset",
+  "spreadRingAngles",
+  "layoutAngle",
+  "layoutTether",
+  "LINK_NODE_CLEARANCE",
+  "separateLinkNodeOverlaps",
+  "applyLinkNodeClearanceForce",
+  "layoutCache",
+  "getCachedAngle",
+  "rebalanceUniformRings",
+  "let alpha = 1",
+  "sim.setAlpha(0.35)",
 ].forEach((markerSnippet) => {
-  assert(!source.includes(markerSnippet), `Graph nodes must not keep non-semantic marker ${markerSnippet}.`);
+  assert(!source.includes(markerSnippet), `Graph nodes must not keep clustering/marker primitive ${markerSnippet}.`);
 });
+
 [
   "parent_id",
   "stage_id",
@@ -341,199 +366,227 @@ assert(
 );
 const goalRadius = harness.getRadius({ id: "goal", type: "goal", connectionCount: 20 });
 const projectRadius = harness.getRadius({ id: "project", type: "project", connectionCount: 20 });
-const stageRadius = harness.getRadius({ id: "stage", type: "stage", connectionCount: 20 });
-assert(goalRadius === 3.6, `Goal radius must be 3.6. Actual=${goalRadius}`);
+const habitRadius = harness.getRadius({ id: "habit", type: "habit", connectionCount: 20 });
+assert(goalRadius === 4.2, `Goal radius must be 4.2. Actual=${goalRadius}`);
 assert(projectRadius === 3.2, `Project radius must be 3.2. Actual=${projectRadius}`);
-assert(stageRadius === 3.4, `Stage radius must be 3.4. Actual=${stageRadius}`);
+assert(habitRadius === sparseItemRadius, `Habit/action radius must stay base-sized. Actual=${habitRadius}`);
 
-const parentCategoryRadius = harness.getRadius({
-  id: "category-parent",
-  type: "category",
-  category_depth: 0,
-  connectionCount: 1,
-});
-const childCategoryRadius = harness.getRadius({
-  id: "category-child",
-  type: "category",
-  category_depth: 1,
-  parent_id: "category-parent",
-  connectionCount: 8,
-});
-assert(
-  parentCategoryRadius === 3.6 && childCategoryRadius === 3.4 && parentCategoryRadius > childCategoryRadius && childCategoryRadius > sparseItemRadius,
-  `First/second-level category headings should follow fixed hierarchy sizes. Parent=${parentCategoryRadius}, child=${childCategoryRadius}, item=${sparseItemRadius}`,
-);
-const sparseChildCategoryRadius = harness.getRadius({
-  id: "category-child-sparse",
-  type: "category",
-  category_depth: 1,
-  parent_id: "category-parent",
-  connectionCount: 0,
-});
-assert(
-  sparseChildCategoryRadius === childCategoryRadius,
-  `Category radius must be based on depth, not connection count. Sparse child=${sparseChildCategoryRadius}, dense child=${childCategoryRadius}`,
-);
-const thirdLevelCategoryRadius = harness.getRadius({
-  id: "category-third",
-  type: "category",
-  category_depth: 2,
-  parent_id: "category-child",
-  connectionCount: 20,
-});
-assert(
-  thirdLevelCategoryRadius === 3.2,
-  `Third-level category headings should use radius 3.2. Third=${thirdLevelCategoryRadius}`,
-);
-const deeperCategoryRadius = harness.getRadius({
-  id: "category-deeper",
-  type: "category",
-  category_depth: 3,
-  parent_id: "category-third",
-  connectionCount: 20,
-});
-assert(
-  deeperCategoryRadius === sparseItemRadius,
-  `Deeper categories should fall back to the base node radius. Deep=${deeperCategoryRadius}, item=${sparseItemRadius}`,
-);
-const rootCategoryRing = harness.getRing({
-  id: "category-parent",
-  type: "category",
-  category_depth: 0,
-});
-const childCategoryRing = harness.getRing({
-  id: "category-child",
-  type: "category",
-  category_depth: 1,
-  parent_id: "category-parent",
-});
-const entityRing = harness.getRing({
-  id: "item",
-  type: "item",
-});
-assert(
-  rootCategoryRing > childCategoryRing && childCategoryRing > entityRing,
-  `Category hierarchy should be expressed by radial position. Root=${rootCategoryRing}, child=${childCategoryRing}, entity=${entityRing}`,
-);
+const fullGraph = {
+  nodes: [
+    { id: "goal-1", title: "Goal", type: "goal" },
+    { id: "project-1", title: "Project", type: "project", parent_id: "goal-1" },
+    { id: "habit-1", title: "Action", type: "habit", parent_id: "project-1" },
+    { id: "thought-1", title: "Thought", type: "thought" },
+    { id: "thought-2", title: "Other", type: "thought" },
+    { id: "item-1", title: "Item", type: "item" },
+    { id: "uncategorized-1", title: "Uncategorized", type: "item" },
+  ],
+  links: [
+    { source: "goal-1", target: "project-1", relationKind: "plan_parent" },
+    { source: "project-1", target: "habit-1", relationKind: "plan_parent" },
+    { source: "thought-1", target: "item-1", linkOrigin: "mention" },
+  ],
+};
 
 harness.initGraph(fullGraph);
-
+const alphaCalls = harness.getAlphaCalls();
+assert(
+  alphaCalls[0] >= 0.35 && alphaCalls[0] <= 0.5,
+  `Initial graph must pre-settle offscreen before first paint. Actual pre-settle alpha=${alphaCalls[0]}`,
+);
+assert(
+  alphaCalls[1] >= 0.16 && alphaCalls[1] <= 0.28,
+  `Initial graph entry alpha must keep a natural controlled drift after pre-settle. Actual=${alphaCalls[1]}`,
+);
+assert(
+  harness.getTickCalls() >= 24,
+  `Initial graph must run enough offscreen pre-settle ticks before first paint. Actual=${harness.getTickCalls()}`,
+);
 const initial = nodesById(harness.getNodes());
-assert(initial["goal-1"].ring === 40, "Planning node must stay in the core.");
-assert(initial["thought-1"].ring === 120, "Thought node must stay on the first ring.");
-assert(initial["item-1"].ring === 240, "Categorized item node must stay on the second ring.");
+assert(initial["goal-1"].ring === 22, "Planning goal node must stay in the core ring.");
+assert(initial["thought-1"].ring === 125, "Thought node must stay on the first ring.");
+assert(initial["item-1"].ring === 160, "Categorized item node must stay on the entity ring.");
 assert(
   initial["uncategorized-1"].ring === initial["item-1"].ring,
   "Uncategorized item node must stay on the same entity ring as categorized items.",
 );
-
-const connectedSpread = Math.max(
-  angleDiff(angleOf(initial["goal-1"]), angleOf(initial["thought-1"])),
-  angleDiff(angleOf(initial["thought-1"]), angleOf(initial["item-1"])),
+assert(
+  angleDiff(angleOf(initial["thought-1"]), angleOf(initial["thought-2"])) > 2.8,
+  "Thought ring should spread across the full circle instead of clustering by component.",
 );
 assert(
-  connectedSpread < 0.1,
-  `Connected nodes should share one angular sector. Spread=${connectedSpread}`,
-);
-
-const isolatedDiff = angleDiff(angleOf(initial["thought-1"]), angleOf(initial["thought-2"]));
-assert(
-  isolatedDiff > 1,
-  `Disconnected components should occupy separate sectors. Diff=${isolatedDiff}`,
+  angleDiff(angleOf(initial["item-1"]), angleOf(initial["uncategorized-1"])) > 2.8,
+  "Entity ring should spread across the full circle instead of clustering by component.",
 );
 
 const itemAngleBefore = angleOf(initial["item-1"]);
 harness.setCamera(24, -16, 1.7);
-harness.initGraph(timeSliceGraph);
-
+harness.initGraph({
+  nodes: fullGraph.nodes.filter((node) => node.id !== "item-1"),
+  links: fullGraph.links.filter((link) => link.target !== "item-1"),
+});
+const refreshedAlphaCalls = harness.getAlphaCalls();
+assert(
+  refreshedAlphaCalls[3] >= 0.1 && refreshedAlphaCalls[3] <= 0.18,
+  `Graph refresh alpha must keep controlled drift without scatter on timeline updates. Actual=${refreshedAlphaCalls[3]}`,
+);
 const cameraAfterSlice = harness.getCamera();
 assert(cameraAfterSlice.camX === 24, "Time-slice refresh must not reset camera X.");
 assert(cameraAfterSlice.camY === -16, "Time-slice refresh must not reset camera Y.");
 assert(cameraAfterSlice.camScale === 1.7, "Time-slice refresh must not reset zoom.");
-
 harness.initGraph(fullGraph);
 const restored = nodesById(harness.getNodes());
-const itemAngleAfter = angleOf(restored["item-1"]);
-const reappearDiff = angleDiff(itemAngleBefore, itemAngleAfter);
 assert(
-  reappearDiff < 0.05,
-  `Reappearing time-slice nodes should return to their cached angle. Diff=${reappearDiff}`,
+  angleDiff(itemAngleBefore, angleOf(restored["item-1"])) < 0.05,
+  "Reappearing time-slice nodes should return to their deterministic uniform angle.",
 );
 
-const fanHarness = createHarness();
-fanHarness.initGraph(fanOutGraph);
-const fanOut = nodesById(fanHarness.getNodes());
-const hubAngle = angleOf(fanOut["thought-hub"]);
-const fanOutAngles = ["item-a", "item-b", "item-c", "item-d"]
-  .map((id) => unwrapAround(angleOf(fanOut[id]), hubAngle))
-  .sort((a, b) => a - b);
-const fanOutSpan = fanOutAngles[fanOutAngles.length - 1] - fanOutAngles[0];
-const fanOutMinGap = fanOutAngles
-  .slice(1)
-  .reduce((minGap, angle, index) => Math.min(minGap, angle - fanOutAngles[index]), Infinity);
-assert(
-  fanOutSpan > Math.PI * 1.4,
-  `Outer item links should spread across the full ring instead of collapsing into one arc. Span=${fanOutSpan}`,
+const sameRingUniformGraph = {
+  nodes: Array.from({ length: 24 }, (_, index) => ({
+    id: `thought-${index}`,
+    title: `Thought ${index}`,
+    type: "thought",
+  })),
+  links: Array.from({ length: 23 }, (_, index) => ({
+    source: `thought-${index}`,
+    target: `thought-${index + 1}`,
+    relationKind: "mention",
+  })),
+};
+const sameRingHarness = createHarness();
+sameRingHarness.initGraph(sameRingUniformGraph);
+assertRingIsUniform(sameRingHarness.getNodes(), "Initial thought ring", 0.48, 0.08);
+assertRingHasNaturalBand(sameRingHarness.getNodes(), "Initial thought ring", 16);
+
+const itemFanGraph = {
+  nodes: [
+    { id: "thought-hub", title: "Hub", type: "thought" },
+    ...Array.from({ length: 18 }, (_, index) => ({
+      id: `item-${index}`,
+      title: `Item ${index}`,
+      type: "item",
+    })),
+  ],
+  links: Array.from({ length: 18 }, (_, index) => ({
+    source: "thought-hub",
+    target: `item-${index}`,
+    linkOrigin: "mention",
+  })),
+};
+const itemHarness = createHarness();
+itemHarness.initGraph(itemFanGraph);
+assertRingIsUniform(
+  itemHarness.getNodes().filter((node) => node.type === "item"),
+  "Initial entity ring",
+  0.78,
+  0.08,
 );
-assert(
-  fanOutMinGap > 0.8,
-  `Outer-ring nodes should keep an even angular gap. Gap=${fanOutMinGap}`,
+assertRingHasNaturalBand(
+  itemHarness.getNodes().filter((node) => node.type === "item"),
+  "Initial entity ring",
+  24,
 );
 
-const crossRingHarness = createHarness();
-crossRingHarness.initGraph(crossRingOrderingGraph);
-const crossRingLinks = crossRingOrderingGraph.links.filter((link) => link.relationKind === "mention");
+const crossRingDistanceGraph = {
+  nodes: [
+    ...Array.from({ length: 12 }, (_, index) => ({
+      id: `distance-thought-${index}`,
+      title: `Thought ${String(index).padStart(2, "0")}`,
+      type: "thought",
+    })),
+    ...Array.from({ length: 12 }, (_, index) => ({
+      id: `distance-item-${index}`,
+      title: `Item ${String(index).padStart(2, "0")}`,
+      type: "item",
+    })),
+  ],
+  links: [
+    {
+      source: "distance-thought-0",
+      target: "distance-item-6",
+      linkOrigin: "mention",
+    },
+  ],
+};
+const distanceHarness = createHarness();
+distanceHarness.initGraph(crossRingDistanceGraph);
+const distanceNodes = nodesById(distanceHarness.getNodes());
 assert(
-  countLinkCrossings(crossRingHarness.getNodes(), crossRingLinks) === 0,
-  "Cross-ring nodes should follow connected inner-ring angles to avoid avoidable straight-line crossings.",
+  angleDiff(angleOf(distanceNodes["distance-thought-0"]), angleOf(distanceNodes["distance-item-6"])) < 0.55,
+  "Connected cross-ring nodes should swap into nearby slots instead of leaving a long radial-crossing line.",
 );
 
-const hierarchyHarness = createHarness();
-hierarchyHarness.initGraph(planningHierarchyGraph);
-const hierarchyNodes = nodesById(hierarchyHarness.getNodes());
-const stageAAngle = angleOf(hierarchyNodes["stage-a"]);
-const stageBAngle = angleOf(hierarchyNodes["stage-b"]);
-const projectA1ToStageA = angleDiff(angleOf(hierarchyNodes["project-a1"]), stageAAngle);
-const projectA2ToStageA = angleDiff(angleOf(hierarchyNodes["project-a2"]), stageAAngle);
-const projectA1ToStageB = angleDiff(angleOf(hierarchyNodes["project-a1"]), stageBAngle);
-const projectA2ToStageB = angleDiff(angleOf(hierarchyNodes["project-a2"]), stageBAngle);
+const crossingGraph = {
+  nodes: [
+    { id: "cross-thought-0", title: "Thought 00", type: "thought" },
+    { id: "cross-thought-1", title: "Thought 01", type: "thought" },
+    { id: "cross-item-0", title: "Item 00", type: "item" },
+    { id: "cross-item-1", title: "Item 01", type: "item" },
+  ],
+  links: [
+    { source: "cross-thought-0", target: "cross-item-1", linkOrigin: "mention" },
+    { source: "cross-thought-1", target: "cross-item-0", linkOrigin: "mention" },
+  ],
+};
+const crossingHarness = createHarness();
+crossingHarness.initGraph(crossingGraph);
 assert(
-  projectA1ToStageA < projectA1ToStageB && projectA2ToStageA < projectA2ToStageB,
-  "Planning hierarchy children should stay closer to their own stage than to sibling stages.",
+  countLinkCrossings(crossingHarness.getNodes(), crossingGraph.links) === 0,
+  "Layout slot optimization should remove avoidable straight-line crossings.",
 );
+
+const intrusionGraph = {
+  nodes: [
+    { id: "intrusion-goal", title: "Goal", type: "goal" },
+    { id: "intrusion-thought", title: "Thought 00", type: "thought" },
+    ...Array.from({ length: 8 }, (_, index) => ({
+      id: `intrusion-item-${index}`,
+      title: `Item ${String(index).padStart(2, "0")}`,
+      type: "item",
+    })),
+  ],
+  links: [
+    { source: "intrusion-goal", target: "intrusion-item-0", relationKind: "mention" },
+  ],
+};
+const intrusionHarness = createHarness();
+intrusionHarness.initGraph(intrusionGraph);
 assert(
-  countLinkCrossings(hierarchyHarness.getNodes(), planningHierarchyGraph.links) === 0,
-  "Initial planning hierarchy layout should avoid avoidable straight-line crossings.",
+  countLinkNodeIntrusions(intrusionHarness.getNodes(), intrusionGraph.links) === 0,
+  "Layout slot optimization should avoid drawing a link through a non-endpoint node.",
 );
 
 const runtimeHarness = createRuntimeHarness();
-runtimeHarness.initGraph(fanOutGraph);
-runtimeHarness.tick();
-const runtimeNodes = runtimeHarness.getNodes();
+runtimeHarness.initGraph(sameRingUniformGraph);
+const entryDriftStart = runtimeHarness.getRenderNodes(0);
+for (let i = 0; i < 6; i += 1) {
+  runtimeHarness.tick();
+}
+const entryDriftMovement = maxNodeMovement(entryDriftStart, runtimeHarness.getRenderNodes(750));
 assert(
-  runtimeNodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y)),
+  entryDriftMovement > 0.6 && entryDriftMovement < 12,
+  `Graph entry should keep controlled natural drift, not stay static or scatter. Movement=${entryDriftMovement}`,
+);
+for (let i = 0; i < 80; i += 1) {
+  runtimeHarness.tick();
+}
+const settledThoughts = runtimeHarness.getNodes();
+assert(
+  settledThoughts.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y)),
   "Graph runtime simulation tick must keep node coordinates finite.",
 );
+assertRingIsUniform(settledThoughts, "Settled thought ring", 0.7, 0.08);
 
-const hierarchyRuntimeHarness = createRuntimeHarness();
-hierarchyRuntimeHarness.initGraph(planningHierarchyGraph);
+const itemRuntimeHarness = createRuntimeHarness();
+itemRuntimeHarness.initGraph(itemFanGraph);
 for (let i = 0; i < 80; i += 1) {
-  hierarchyRuntimeHarness.tick();
+  itemRuntimeHarness.tick();
 }
-const settledHierarchyNodes = hierarchyRuntimeHarness.getNodes();
-assert(
-  countLinkCrossings(settledHierarchyNodes, planningHierarchyGraph.links) === 0,
-  "Planning hierarchy force simulation should preserve the non-crossing straight-line order.",
-);
-
-const crossRingRuntimeHarness = createRuntimeHarness();
-crossRingRuntimeHarness.initGraph(crossRingOrderingGraph);
-for (let i = 0; i < 80; i += 1) {
-  crossRingRuntimeHarness.tick();
-}
-assert(
-  countLinkCrossings(crossRingRuntimeHarness.getNodes(), crossRingLinks) === 0,
-  "Cross-ring force simulation should preserve connected-angle ordering for straight lines.",
+assertRingIsUniform(
+  itemRuntimeHarness.getNodes().filter((node) => node.type === "item"),
+  "Settled entity ring",
+  0.8,
+  0.06,
 );
 
 console.log("Relationship graph layout contract passed.");

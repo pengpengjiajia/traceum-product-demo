@@ -3,6 +3,8 @@ import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import { formatItemCount } from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import ThoughtPinMarker from "./ThoughtPinMarker";
 import styles from "./ThoughtPileStackCard.styles";
 
@@ -15,6 +17,7 @@ function ThoughtPileStackCard({
   onPress,
   onLongPress,
 }, ref) {
+  const { t } = useLanguage();
   const layerCount = Math.min(Math.max(count, 0), 3);
   const seed = (item?.id || "")
     .split("")
@@ -79,7 +82,7 @@ function ThoughtPileStackCard({
               <Ionicons name="layers" size={18} color="#8E8E93" />
             </View>
             <View style={styles.countBadge}>
-              <Text style={styles.countText}>{count} 项</Text>
+              <Text style={styles.countText}>{formatItemCount(t, count)}</Text>
             </View>
           </View>
         </View>

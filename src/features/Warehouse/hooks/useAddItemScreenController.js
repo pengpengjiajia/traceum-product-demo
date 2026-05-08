@@ -11,6 +11,7 @@ import {
 } from "@shared/database";
 import { formatLocalDate } from "@shared/utils/date";
 import { persistImageUri } from "@shared/utils/persistImageUris";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 import StatusSection from "../components/StatusSection";
 import { useItemTemplate } from "./useItemTemplate";
@@ -196,6 +197,7 @@ export default function useAddItemScreenController({
   navigation,
   route,
 }) {
+  const { t } = useLanguage();
   const [stackChildren, setStackChildren] = useState(item?.children || []);
   const [deletedChildIds, setDeletedChildIds] = useState([]);
   const stackChildrenRef = useRef(stackChildren);
@@ -323,7 +325,10 @@ export default function useAddItemScreenController({
         console.error("[AddItem] loadCategories failed:", e);
         if (!isCancelled) {
           setCategories([]);
-          Alert.alert("加载失败", "分类数据暂时无法读取，请稍后再试。");
+          Alert.alert(
+            t("common.loadingFailed", "加载失败"),
+            t("warehouse.detail.categoryLoadFailed", "分类数据暂时无法读取，请稍后再试。"),
+          );
         }
       }
     };
@@ -333,7 +338,7 @@ export default function useAddItemScreenController({
     return () => {
       isCancelled = true;
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -361,7 +366,10 @@ export default function useAddItemScreenController({
         if (!isCancelled) {
           setAutoLogs([]);
           setHabitDetails([]);
-          Alert.alert("加载失败", "实体关联记录暂时无法读取，请稍后再试。");
+          Alert.alert(
+            t("common.loadingFailed", "加载失败"),
+            t("warehouse.detail.relationLoadFailed", "实体关联记录暂时无法读取，请稍后再试。"),
+          );
         }
       }
     };
@@ -371,7 +379,7 @@ export default function useAddItemScreenController({
     return () => {
       isCancelled = true;
     };
-  }, [item?.id]);
+  }, [item?.id, t]);
 
   const handleSetCoolingOff = useCallback((days) => {
     if (days === 0) {
@@ -735,17 +743,23 @@ export default function useAddItemScreenController({
           openCropModal(uri);
         } catch (error) {
           console.error("[AddItem] persist picked image failed:", error);
-          Alert.alert("保存失败", "图片暂时没有保存到应用内部，请稍后再试。");
+          Alert.alert(
+            t("warehouse.detail.saveFailedTitle", "保存失败"),
+            t("warehouse.detail.imageSaveFailed", "图片暂时没有保存到应用内部，请稍后再试。"),
+          );
         }
       };
 
-      Alert.alert("上传照片", "请选择方式", [
+      Alert.alert(t("warehouse.detail.uploadPhoto", "上传照片"), t("warehouse.detail.choosePhotoSource", "请选择方式"), [
         {
-          text: "拍摄",
+          text: t("warehouse.detail.takePhoto", "拍摄"),
           onPress: async () => {
             const permissionResult = await ImagePicker.requestCameraPermissionsAsync();
             if (permissionResult.granted === false) {
-              Alert.alert("需要权限", "请允许访问相机以拍摄照片");
+              Alert.alert(
+                t("warehouse.detail.permissionRequired", "需要权限"),
+                t("warehouse.detail.cameraPermissionMessage", "请允许访问相机以拍摄照片"),
+              );
               return;
             }
             const result = await ImagePicker.launchCameraAsync({
@@ -759,7 +773,7 @@ export default function useAddItemScreenController({
           },
         },
         {
-          text: "从相册选择",
+          text: t("warehouse.detail.chooseFromAlbum", "从相册选择"),
           onPress: async () => {
             const result = await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -772,10 +786,10 @@ export default function useAddItemScreenController({
             }
           },
         },
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
       ]);
     },
-    [openCropModal],
+    [openCropModal, t],
   );
 
   const toggleBasicInfo = useCallback(() => {

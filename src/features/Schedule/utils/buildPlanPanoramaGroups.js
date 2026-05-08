@@ -2,6 +2,8 @@ import { getSoulAttribute } from "@shared/theme/constants";
 
 const FINAL_PLAN_STATUSES = new Set(["done", "farewell", "completed"]);
 const FINAL_STAGE_STATUSES = new Set(["completed", "done", "farewell"]);
+// done/completed 在日期窗口内时不视为终态（用户延后了 end_date）
+const DATE_RESETTABLE_STATUSES = new Set(["done", "completed"]);
 const SCOPE_ALL = "all";
 const SCOPE_OVERDUE = "overdue";
 const STANDALONE_GROUP_ID = "__standalone_projects__";
@@ -20,15 +22,37 @@ export const isWithinDateWindow = (record, dateStr) => {
   return true;
 };
 
+/**
+ * P1 铁律防御：status 是 done/completed 但 end_date 仍在未来时，
+ * 视为非终态（用户已延后日期，DB status 尚未同步重置）。
+ * farewell 始终是终态，不受日期影响。
+ * 没有 end_date 的 done plan 仍然视为终态（用户明确标记完成）。
+ */
+const isEffectivelyFinal = (plan, dateStr) => {
+  if (!FINAL_PLAN_STATUSES.has(plan.status)) {
+    return false;
+  }
+  // 只有当 end_date 存在且尚未过期时，才认为 done/completed 不是真正的终态
+  if (
+    DATE_RESETTABLE_STATUSES.has(plan.status) &&
+    plan.end_date &&
+    dateStr &&
+    dateStr <= plan.end_date
+  ) {
+    return false;
+  }
+  return true;
+};
+
 const isStageCurrent = (stage, dateStr) =>
   !FINAL_STAGE_STATUSES.has(stage.status) && isWithinDateWindow(stage, dateStr);
 
 const isActionCurrentForPanorama = (action, dateStr) =>
-  !FINAL_PLAN_STATUSES.has(action.status) && isWithinDateWindow(action, dateStr);
+  !isEffectivelyFinal(action, dateStr) && isWithinDateWindow(action, dateStr);
 
 const isPlanOverdue = (plan, dateStr) =>
   Boolean(dateStr && plan?.end_date && dateStr > plan.end_date) &&
-  !FINAL_PLAN_STATUSES.has(plan.status);
+  !isEffectivelyFinal(plan, dateStr);
 
 const isStageOverdue = (stage, dateStr) =>
   Boolean(dateStr && stage?.end_date && dateStr > stage.end_date) &&
@@ -117,7 +141,15 @@ const getVisibleProjectActions = ({
     })
     .filter((action) => showAll || (showOverdue ? action.isOverdue : action.isCurrent));
 
-const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, showAll, showOverdue }) => {
+const buildStandaloneGroup = ({
+  plans,
+  childrenByParent,
+  planById,
+  dateStr,
+  showAll,
+  showOverdue,
+  t,
+}) => {
   const projects = [];
   const actions = [];
 
@@ -130,7 +162,7 @@ const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, show
       showOverdue,
     });
     const isCurrent =
-      !FINAL_PLAN_STATUSES.has(projectPlan.status) &&
+      !isEffectivelyFinal(projectPlan, dateStr) &&
       (isWithinDateWindow(projectPlan, dateStr) || actions.length > 0);
     const isOverdue = isPlanOverdue(projectPlan, dateStr) || actions.length > 0;
     if (!showAll && (showOverdue ? !isOverdue : !isCurrent)) {
@@ -162,7 +194,9 @@ const buildStandaloneGroup = ({ plans, childrenByParent, planById, dateStr, show
 
   return {
     id: STANDALONE_GROUP_ID,
-    title: "独立项目与行动",
+    title: t
+      ? t("planning.standaloneProjectsAndActions", "独立项目与行动")
+      : "独立项目与行动",
     color: STANDALONE_GROUP_COLOR,
     projects,
     actions,
@@ -175,6 +209,7 @@ export const buildPlanPanoramaGroups = ({
   stagesMap,
   scope,
   dateStr,
+  t,
 }) => {
   const showAll = scope === SCOPE_ALL;
   const showOverdue = scope === SCOPE_OVERDUE;
@@ -228,7 +263,7 @@ export const buildPlanPanoramaGroups = ({
           showOverdue,
         });
         const projectWindowCurrent =
-          !FINAL_PLAN_STATUSES.has(child.status) &&
+          !isEffectivelyFinal(child, dateStr) &&
           (isWithinDateWindow(child, dateStr) || actions.length > 0);
         const isCurrent = (stage ? stage.isCurrent : true) && projectWindowCurrent;
         const isOverdue = isPlanOverdue(child, dateStr) || actions.length > 0;
@@ -256,7 +291,7 @@ export const buildPlanPanoramaGroups = ({
     });
 
     const isCurrent =
-      !FINAL_PLAN_STATUSES.has(goal.status) &&
+      !isEffectivelyFinal(goal, dateStr) &&
       (isWithinDateWindow(goal, dateStr) ||
         stages.length > 0 ||
         looseChildren.length > 0);
@@ -285,6 +320,7 @@ export const buildPlanPanoramaGroups = ({
     dateStr,
     showAll,
     showOverdue,
+    t,
   });
   const visibleGroups = goalGroups.filter(Boolean);
 

@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n";
 import { getIteratedThoughtMuseumItems } from "@shared/database";
 
 const formatShortDate = (dateStr) => {
@@ -23,36 +24,47 @@ const formatTimestampDate = (timestamp, fallbackDate) => {
   return `${date.getMonth() + 1}.${date.getDate()}`;
 };
 
-const SummaryCard = ({ summary, colors, lineColor }) => (
+const SummaryCard = ({ summary, colors, lineColor, t }) => (
   <View style={[styles.summaryCard, { backgroundColor: colors.card, shadowColor: colors.primaryText }]}>
-    <Text style={[styles.summaryEyebrow, { color: colors.secondaryText }]}>迭代想法</Text>
-    <Text style={[styles.summaryValue, { color: colors.primaryText }]}>{summary.count} 条</Text>
+    <Text style={[styles.summaryEyebrow, { color: colors.secondaryText }]}>
+      {t("profile.thoughtMuseum.summaryEyebrow", "迭代想法")}
+    </Text>
+    <Text style={[styles.summaryValue, { color: colors.primaryText }]}>
+      {t("profile.thoughtMuseum.itemsCount", "{{count}} 条", { count: summary.count })}
+    </Text>
     <View style={styles.summaryStats}>
       <View style={[styles.summaryPill, { backgroundColor: colors.background, borderColor: lineColor }]}>
         <Text style={[styles.summaryPillValue, { color: colors.primaryText }]}>
           {summary.totalIterations}
         </Text>
-        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>次迭代</Text>
+        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>
+          {t("profile.thoughtMuseum.iterationsLabel", "次迭代")}
+        </Text>
       </View>
       <View style={[styles.summaryPill, { backgroundColor: colors.background, borderColor: lineColor }]}>
         <Text style={[styles.summaryPillValue, { color: colors.primaryText }]}>
           {summary.latestDate || "-"}
         </Text>
-        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>最近</Text>
+        <Text style={[styles.summaryPillLabel, { color: colors.secondaryText }]}>
+          {t("profile.thoughtMuseum.latestLabel", "最近")}
+        </Text>
       </View>
     </View>
   </View>
 );
 
-const EmptyState = ({ colors }) => (
+const EmptyState = ({ colors, t }) => (
   <View style={styles.emptyState}>
     <Ionicons name="bulb-outline" size={26} color={colors.secondaryText} />
-    <Text style={[styles.emptyTitle, { color: colors.primaryText }]}>没有迭代想法</Text>
+    <Text style={[styles.emptyTitle, { color: colors.primaryText }]}>
+      {t("profile.thoughtMuseum.emptyTitle", "没有迭代想法")}
+    </Text>
   </View>
 );
 
 export default function ReviewThoughtMuseumScreen({ navigation }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const colors = theme.colors;
   const lineColor = colors.line || colors.backgroundSecondary || "#E5E5EA";
   const [items, setItems] = useState([]);
@@ -67,9 +79,12 @@ export default function ReviewThoughtMuseumScreen({ navigation }) {
       setItems(nextItems);
     } catch (error) {
       console.error("Failed to load thought museum", error);
-      Alert.alert("加载失败", "想法馆暂时无法打开，请稍后再试。");
+      Alert.alert(
+        t("profile.alerts.loadFailedTitle", "加载失败"),
+        t("profile.alerts.thoughtMuseumLoadFailed", "想法馆暂时无法打开，请稍后再试。"),
+      );
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
@@ -99,21 +114,29 @@ export default function ReviewThoughtMuseumScreen({ navigation }) {
             iconStyle={{ marginLeft: -2 }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           />
-          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>想法馆</Text>
+          <Text style={[styles.headerTitle, { color: colors.primaryText }]}>
+            {t("settings.items.thoughtMuseum", "想法馆")}
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
-        <SummaryCard summary={summary} colors={colors} lineColor={lineColor} />
+        <SummaryCard summary={summary} colors={colors} lineColor={lineColor} t={t} />
       </View>
     ),
-    [colors, lineColor, navigation, summary],
+    [colors, lineColor, navigation, summary, t],
   );
 
   const renderItem = useCallback(
     ({ item }) => {
       const latestDate = formatTimestampDate(item.lastIterationAt, item.lastIterationDate);
       const meta = [
-        `${item.iterationCount || 0} 次迭代`,
-        latestDate ? `最近 ${latestDate}` : null,
+        t("profile.thoughtMuseum.iterationMeta", "{{count}} 次迭代", {
+          count: item.iterationCount || 0,
+        }),
+        latestDate
+          ? t("profile.thoughtMuseum.latestMeta", "最近 {{date}}", {
+              date: latestDate,
+            })
+          : null,
       ].filter(Boolean);
 
       return (
@@ -151,7 +174,7 @@ export default function ReviewThoughtMuseumScreen({ navigation }) {
         </Bounceable>
       );
     },
-    [colors, lineColor, navigation],
+    [colors, lineColor, navigation, t],
   );
 
   return (
@@ -162,7 +185,7 @@ export default function ReviewThoughtMuseumScreen({ navigation }) {
           keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
           ListHeaderComponent={renderHeader}
-          ListEmptyComponent={<EmptyState colors={colors} />}
+          ListEmptyComponent={<EmptyState colors={colors} t={t} />}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           initialNumToRender={12}

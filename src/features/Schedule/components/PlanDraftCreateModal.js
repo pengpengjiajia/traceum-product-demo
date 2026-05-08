@@ -6,16 +6,13 @@ import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import { getTodayDate } from "@shared/utils/date";
 import ScheduleCenteredDetailCard from "./ScheduleCenteredDetailCard";
 import ScheduleDetailContextBadge from "./ScheduleDetailContextBadge";
 import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
 import SchedulePlanPeriodSection from "./SchedulePlanPeriodSection";
-
-const TYPE_LABELS = {
-  goal: "长期目标",
-  project: "项目",
-};
 
 const normalizeImages = (value) => {
   if (Array.isArray(value)) {
@@ -41,8 +38,9 @@ const PlanDraftCreateModal = ({
   onCreate,
 }) => {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const styles = useMemo(() => getStyles(), []);
-  const typeLabel = TYPE_LABELS[createType] || "规划";
+  const typeLabel = getPlanTypeLabel(createType, t) || t("planning.create.plan", "规划");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [startDate, setStartDate] = useState(getTodayDate());
@@ -91,7 +89,10 @@ const PlanDraftCreateModal = ({
   const handleCreate = useCallback(async () => {
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      Alert.alert("提示", `请输入${typeLabel}名称`);
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.create.missingName", "请输入{{type}}名称", { type: typeLabel }),
+      );
       return;
     }
     if (isSubmitting) {
@@ -113,7 +114,10 @@ const PlanDraftCreateModal = ({
       onClose?.();
     } catch (error) {
       console.error("[PlanDraftCreateModal] create failed:", error);
-      Alert.alert("建立失败", "请稍后重试。");
+      Alert.alert(
+        t("planning.create.failedTitle", "建立失败"),
+        t("planning.create.failedMessage", "请稍后重试。"),
+      );
       setIsSubmitting(false);
     }
   }, [
@@ -129,6 +133,7 @@ const PlanDraftCreateModal = ({
     startDate,
     title,
     typeLabel,
+    t,
   ]);
 
   if (!visible) {
@@ -153,7 +158,9 @@ const PlanDraftCreateModal = ({
               onChangeText={setTitle}
               autoFocus
               returnKeyType="done"
-              placeholder={`输入${typeLabel}名称...`}
+              placeholder={t("planning.create.titlePlaceholder", "输入{{type}}名称...", {
+                type: typeLabel,
+              })}
               placeholderTextColor={ac.text3}
             />
 
@@ -176,7 +183,7 @@ const PlanDraftCreateModal = ({
               onChangeText={setContent}
               multiline
               textAlignVertical="top"
-              placeholder="补充备注..."
+              placeholder={t("planning.create.notePlaceholder", "补充备注...")}
               placeholderTextColor={ac.text3}
             />
 
@@ -186,7 +193,9 @@ const PlanDraftCreateModal = ({
               disabled={isSubmitting}
             >
               <Text style={[styles.createButtonText, { color: ac.pageBg }]}>
-                {isSubmitting ? "建立中..." : `建立${typeLabel}`}
+                {isSubmitting
+                  ? t("planning.create.submitting", "建立中...")
+                  : t("planning.create.submit", "建立{{type}}", { type: typeLabel })}
               </Text>
             </Bounceable>
           </ScheduleCenteredDetailCard>
@@ -219,7 +228,11 @@ const PlanDraftCreateModal = ({
             onClose={() => setIsCalendarVisible(false)}
             onDateSelect={handleDateSelect}
             selectedDate={targetDateField === "end" ? endDate : startDate}
-            title={targetDateField === "end" ? "选择截止日期" : "选择开始日期"}
+            title={
+              targetDateField === "end"
+                ? t("planning.create.endDateTitle", "选择截止日期")
+                : t("planning.create.startDateTitle", "选择开始日期")
+            }
           />
 
           <ColorLabelPicker

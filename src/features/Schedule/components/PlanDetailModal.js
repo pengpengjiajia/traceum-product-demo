@@ -12,6 +12,7 @@ import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
 import ContextPicker from "@shared/components/domain/ContextPicker";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 import PlanDetailHeader from "./plan-detail/PlanDetailHeader";
@@ -53,6 +54,7 @@ const PlanDetailModal = ({
 }) => {
   const navigation = useNavigation();
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const styles = useMemo(() => getStyles(ac), [ac]);
   const closeRef = useRef(onClose);
   const closeWithTransition = useCallback((afterClose) => {
@@ -110,12 +112,14 @@ const PlanDetailModal = ({
     }
 
     Alert.alert(
-      "删除项目",
-      `确定要删除「${plan.title}」吗？\n这将同时删除所有关联的任务和行动。`,
+      t("planning.detail.deleteProject", "删除项目"),
+      t("planning.detail.deleteProjectConfirm", "确定删除「{{title}}」及其所有任务吗？", {
+        title: plan.title,
+      }),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "确认删除",
+          text: t("warehouse.detail.confirmDelete", "确定删除"),
           style: "destructive",
           onPress: async () => {
             try {
@@ -126,21 +130,27 @@ const PlanDetailModal = ({
               closeWithTransition();
             } catch (error) {
               console.error("delete plan failed:", error);
-              Alert.alert("删除失败", "无法删除该项目");
+              Alert.alert(
+                t("planning.detail.deleteActionFailedTitle", "删除失败"),
+                t("planning.detail.deleteProjectFailedMessage", "无法删除该项目"),
+              );
             }
           },
         },
       ],
     );
-  }, [closeWithTransition, onDelete, plan]);
+  }, [closeWithTransition, onDelete, plan, t]);
 
   const handleMoreOptions = useCallback(() => {
     showActionSheetWithOptions(
       {
-        options: ["取消", "删除项目"],
+        options: [
+          t("common.cancel", "取消"),
+          t("planning.detail.deleteProject", "删除项目"),
+        ],
         destructiveButtonIndex: 1,
         cancelButtonIndex: 0,
-        title: "项目设置",
+        title: t("planning.detail.projectSettings", "项目设置"),
       },
       (idx) => {
         if (idx === 1) {
@@ -148,7 +158,7 @@ const PlanDetailModal = ({
         }
       },
     );
-  }, [handleDelete]);
+  }, [handleDelete, t]);
 
   const handleSave = useCallback(() => {
     if (!plan && !isCreateMode) {
@@ -157,7 +167,10 @@ const PlanDetailModal = ({
 
     const nextTitle = title.trim();
     if (!nextTitle) {
-      Alert.alert("提示", "标题不能为空");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.titleRequired", "标题不能为空"),
+      );
       setTitle(plan?.title || "");
       setIsEditing(true);
       return;
@@ -181,14 +194,19 @@ const PlanDetailModal = ({
     onUpdate,
     plan,
     startDate,
+    t,
     title,
   ]);
 
   const openCalendar = useCallback((field) => {
     setTargetDateField(field);
-    setCalendarTitle(field === "start" ? "选择开始日期" : "选择截止日期");
+    setCalendarTitle(
+      field === "start"
+        ? t("planning.detail.selectStartDate", "选择开始日期")
+        : t("planning.detail.selectEndDate", "选择截止日期"),
+    );
     setIsCalendarVisible(true);
-  }, []);
+  }, [t]);
 
   const handleDateSelect = useCallback(
     (dateStr) => {

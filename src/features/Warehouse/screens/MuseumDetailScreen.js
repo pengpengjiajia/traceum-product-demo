@@ -21,7 +21,12 @@ import {
 } from "@shared/database";
 import { calculateItemMetrics } from "@shared/utils/itemHelper";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
+import {
+  getWarehouseDetailLabel,
+  getWarehouseStatusLabel,
+} from "../utils/displayLabels";
 
 const { width } = Dimensions.get("window");
 
@@ -29,6 +34,7 @@ const { width } = Dimensions.get("window");
 // Visuals: Old paper, Typewriter font style, Sepia tones
 export default function MuseumDetailScreen({ route, navigation }) {
   const { item } = route.params;
+  const { t } = useLanguage();
 
   // Animation for fade in
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -58,9 +64,15 @@ export default function MuseumDetailScreen({ route, navigation }) {
       setUsageLogs(logs || []);
     } catch (error) {
       console.error("MuseumDetailScreen loadMentions failed:", error);
-      Alert.alert("加载失败", "档案记录暂时无法读取完整内容，请稍后再试。");
+      Alert.alert(
+        t("profile.alerts.loadFailedTitle", "加载失败"),
+        t(
+          "profile.farewellMuseum.archiveLoadFailed",
+          "档案记录暂时无法读取完整内容，请稍后再试。",
+        ),
+      );
     }
-  }, [item.id]);
+  }, [item.id, t]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -77,7 +89,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
     }));
     const manuals = manualNotes.map((note) => ({
       id: note.id,
-      title: note.title || "实体小记",
+      title: note.title || t("warehouse.detail.entityNotes", "实体小记"),
       content: note.content,
       date: note.date,
       images: normalizeImages(note.images),
@@ -119,7 +131,7 @@ export default function MuseumDetailScreen({ route, navigation }) {
         image: entry.images && entry.images.length > 0 ? entry.images[0] : null,
       }))
       .sort((a, b) => getDateTime(b.date) - getDateTime(a.date));
-  }, [item.biography, linkedDiaries, manualNotes, usageLogs]);
+  }, [item.biography, linkedDiaries, manualNotes, usageLogs, t]);
 
   const archiveProperties = React.useMemo(() => {
     const coreLabels = new Set(["日期", "价格", "开始日期", "开始使用"]);
@@ -156,45 +168,77 @@ export default function MuseumDetailScreen({ route, navigation }) {
   };
 
   const handleDeleteArchive = () => {
-    Alert.alert("删除档案", "此实体会进入回收站，可在回收站恢复。是否删除？", [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            const ok = await deleteItem(item.id);
-            if (!ok) throw new Error("deleteItem returned false");
-            Alert.alert("已删除", "档案已移入回收站。", [
-              { text: "好的", onPress: () => navigation.goBack() },
-            ]);
-          } catch (error) {
-            console.error("MuseumDetailScreen delete failed:", error);
-            Alert.alert("删除失败", "档案暂时无法删除，请稍后再试。");
-          }
+    Alert.alert(
+      t("profile.farewellMuseum.deleteArchive", "删除档案"),
+      t(
+        "profile.farewellMuseum.deleteArchiveConfirm",
+        "此实体会进入回收站，可在回收站恢复。是否删除？",
+      ),
+      [
+        { text: t("common.cancel", "取消"), style: "cancel" },
+        {
+          text: t("common.delete", "删除"),
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const ok = await deleteItem(item.id);
+              if (!ok) throw new Error("deleteItem returned false");
+              Alert.alert(
+                t("profile.farewellMuseum.deletedTitle", "已删除"),
+                t("profile.farewellMuseum.deletedMessage", "档案已移入回收站。"),
+                [
+                  {
+                    text: t("common.confirm", "确定"),
+                    onPress: () => navigation.goBack(),
+                  },
+                ],
+              );
+            } catch (error) {
+              console.error("MuseumDetailScreen delete failed:", error);
+              Alert.alert(
+                t("profile.farewellMuseum.deleteFailedTitle", "删除失败"),
+                t("profile.farewellMuseum.deleteFailedMessage", "档案暂时无法删除，请稍后再试。"),
+              );
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const restoreArchiveStatus = async (nextStatus) => {
     try {
       await updateItem({ ...item, status: nextStatus });
-      Alert.alert("已取出", `实体已回到仓库，状态：${nextStatus === "正在使用" ? "使用中" : nextStatus}`, [
-        { text: "好的", onPress: () => navigation.goBack() },
-      ]);
+      Alert.alert(
+        t("profile.farewellMuseum.restoredTitle", "已取出"),
+        t("profile.farewellMuseum.restoredMessage", "实体已回到仓库，状态：{{status}}", {
+          status: getWarehouseStatusLabel(nextStatus, t),
+        }),
+        [{ text: t("common.confirm", "确定"), onPress: () => navigation.goBack() }],
+      );
     } catch (error) {
       console.error("MuseumDetailScreen restore failed:", error);
-      Alert.alert("取出失败", "档案暂时无法恢复，请稍后再试。");
+      Alert.alert(
+        t("profile.farewellMuseum.restoreFailedTitle", "取出失败"),
+        t("profile.farewellMuseum.restoreFailedMessage", "档案暂时无法恢复，请稍后再试。"),
+      );
     }
   };
 
   const handleArchiveActions = () => {
     showActionSheetWithOptions(
       {
-        title: "档案操作",
-        message: "取出档案，或将此实体移入回收站。",
-        options: ["恢复为使用中", "恢复为冷落期", "删除", "取消"],
+        title: t("profile.farewellMuseum.archiveActions", "档案操作"),
+        message: t(
+          "profile.farewellMuseum.archiveActionsMessage",
+          "取出档案，或将此实体移入回收站。",
+        ),
+        options: [
+          t("profile.farewellMuseum.restoreInUse", "恢复为使用中"),
+          t("profile.farewellMuseum.restoreDusty", "恢复为冷落期"),
+          t("common.delete", "删除"),
+          t("common.cancel", "取消"),
+        ],
         destructiveButtonIndex: 2,
         cancelButtonIndex: 3,
       },
@@ -223,7 +267,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
             color="#5D4037"
             style={styles.backButton}
           />
-          <Text style={styles.headerTitle}>档案记录</Text>
+          <Text style={styles.headerTitle}>
+            {t("profile.farewellMuseum.archiveRecord", "档案记录")}
+          </Text>
           <ToolbarIconButton
             onPress={handleArchiveActions}
             icon="ellipsis-horizontal"
@@ -247,7 +293,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
                 />
               ) : (
                 <View style={[styles.vintageImage, styles.placeholderImage]}>
-                  <Text style={styles.placeholderText}>无影像记录</Text>
+                  <Text style={styles.placeholderText}>
+                    {t("profile.farewellMuseum.noImage", "无影像记录")}
+                  </Text>
                 </View>
               )}
               {/* Sepia Overlay */}
@@ -259,19 +307,21 @@ export default function MuseumDetailScreen({ route, navigation }) {
           {/* 2. The Document (Typewriter Details) */}
           <View style={styles.docSection}>
             <View style={styles.stampMark}>
-              <Text style={styles.stampText}>已告别</Text>
+              <Text style={styles.stampText}>
+                {t("profile.farewellMuseum.archivedStatus", "已告别")}
+              </Text>
             </View>
 
             <View style={styles.infoRow}>
-              <Text style={styles.label}>收录编号:</Text>
+              <Text style={styles.label}>{t("profile.farewellMuseum.archiveNo", "收录编号:")}</Text>
               <Text style={styles.value}>ARCHIVE-{item.id.slice(-6)}</Text>
             </View>
             <View style={styles.infoRow}>
-              <Text style={styles.label}>初次相遇:</Text>
+              <Text style={styles.label}>{t("profile.farewellMuseum.firstMet", "初次相遇:")}</Text>
               <Text style={styles.value}>{formatDate(item.date)}</Text>
             </View>
             <View style={styles.infoRow}>
-              <Text style={styles.label}>当时身价:</Text>
+              <Text style={styles.label}>{t("profile.farewellMuseum.originalPrice", "当时身价:")}</Text>
               <Text style={styles.value}>¥{item.price || "0"}</Text>
             </View>
 
@@ -288,13 +338,21 @@ export default function MuseumDetailScreen({ route, navigation }) {
                 return (
                   <>
                     <View style={styles.infoRow}>
-                      <Text style={styles.label}>持有天数:</Text>
-                      <Text style={styles.value}>{heldDays} 天</Text>
+                      <Text style={styles.label}>{t("profile.farewellMuseum.heldDaysLabel", "持有天数:")}</Text>
+                      <Text style={styles.value}>
+                        {t("profile.farewellMuseum.heldDaysValue", "{{count}} 天", {
+                          count: heldDays,
+                        })}
+                      </Text>
                     </View>
                     {dailyCost !== null && (
                       <View style={styles.infoRow}>
-                        <Text style={styles.label}>日均消耗:</Text>
-                        <Text style={styles.value}>¥{dailyCost} /天</Text>
+                        <Text style={styles.label}>
+                          {t("profile.farewellMuseum.dailyCostLabel", "日均消耗:")}
+                        </Text>
+                        <Text style={styles.value}>
+                          ¥{dailyCost} {t("profile.farewellMuseum.perDay", "/天")}
+                        </Text>
                       </View>
                     )}
                   </>
@@ -307,11 +365,15 @@ export default function MuseumDetailScreen({ route, navigation }) {
           {/* Original entity details */}
           {hasEntityDetails && (
             <View style={styles.entityDetailSection}>
-              <Text style={styles.archiveSectionHeader}>—— 原始档案 ——</Text>
+              <Text style={styles.archiveSectionHeader}>
+                {t("profile.farewellMuseum.originalArchive", "—— 原始档案 ——")}
+              </Text>
 
               {hasReadableText(item.subtitle) && (
                 <View style={styles.subtitleArchive}>
-                  <Text style={styles.subtitleLabel}>短描述</Text>
+                  <Text style={styles.subtitleLabel}>
+                    {t("profile.farewellMuseum.shortDescription", "短描述")}
+                  </Text>
                   <Text style={styles.subtitleValue}>{item.subtitle}</Text>
                 </View>
               )}
@@ -320,7 +382,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
                 <View style={styles.archiveGrid}>
                   {archiveProperties.map((prop) => (
                     <View key={prop.id} style={styles.archiveProperty}>
-                      <Text style={styles.archivePropertyLabel}>{prop.label}</Text>
+                      <Text style={styles.archivePropertyLabel}>
+                        {getWarehouseDetailLabel(prop.label, t)}
+                      </Text>
                       <Text style={styles.archivePropertyValue}>{prop.value}</Text>
                     </View>
                   ))}
@@ -329,7 +393,11 @@ export default function MuseumDetailScreen({ route, navigation }) {
 
               {archiveCustomFields.map((field) => (
                 <View key={field.id || field.title} style={styles.archiveField}>
-                  <Text style={styles.archiveFieldTitle}>{field.title || "自定义区块"}</Text>
+                  <Text style={styles.archiveFieldTitle}>
+                    {field.title
+                      ? getWarehouseDetailLabel(field.title, t)
+                      : t("warehouse.detail.customBlock", "自定义区块")}
+                  </Text>
                   {Array.isArray(field.tags) && field.tags.length > 0 && (
                     <View style={styles.archiveTagRow}>
                       {field.tags.map((tag) => (
@@ -350,11 +418,15 @@ export default function MuseumDetailScreen({ route, navigation }) {
           {/* 使用统计 (Usage Stats) */}
           {usageLogs.length > 0 && (
             <View style={styles.usageSection}>
-              <Text style={styles.usageHeader}>—— 使用履历 ——</Text>
+              <Text style={styles.usageHeader}>
+                {t("profile.farewellMuseum.usageHistory", "—— 使用履历 ——")}
+              </Text>
               <View style={styles.usageStatsRow}>
                 <View style={styles.usageStatItem}>
                   <Text style={styles.usageStatNumber}>{usageLogs.length}</Text>
-                  <Text style={styles.usageStatLabel}>使用次数</Text>
+                  <Text style={styles.usageStatLabel}>
+                    {t("profile.farewellMuseum.usageCount", "使用次数")}
+                  </Text>
                 </View>
                 <View style={styles.usageStatDivider} />
                 <View style={styles.usageStatItem}>
@@ -372,7 +444,9 @@ export default function MuseumDetailScreen({ route, navigation }) {
                       }).length;
                     })()}
                   </Text>
-                  <Text style={styles.usageStatLabel}>本月使用</Text>
+                  <Text style={styles.usageStatLabel}>
+                    {t("profile.farewellMuseum.usageThisMonth", "本月使用")}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -380,9 +454,16 @@ export default function MuseumDetailScreen({ route, navigation }) {
 
           {/* 3. The Story (Diary / Bio) */}
           <View style={styles.diarySection}>
-            <Text style={styles.diaryHeader}>—— 记忆碎片 ——</Text>
+            <Text style={styles.diaryHeader}>
+              {t("profile.farewellMuseum.memoryFragments", "—— 记忆碎片 ——")}
+            </Text>
             {timelineEvents.length === 0 ? (
-              <Text style={styles.diaryText}>这段记忆随风而去了，没有留下文字...</Text>
+              <Text style={styles.diaryText}>
+                {t(
+                  "profile.farewellMuseum.noMemoryText",
+                  "这段记忆随风而去了，没有留下文字...",
+                )}
+              </Text>
             ) : (
               timelineEvents.map((bio, index) => (
                 <View key={index} style={styles.diaryEntry}>

@@ -770,7 +770,7 @@ detail_templates / field_templates:
 
 | 触发 | 行为 |
 |------|------|
-| 设置页选择回收周期 | AsyncStorage `uncategorized_sediment_days` = `0`/`7`/`15`/`30`/`90` |
+| 设置页选择保留期限 | AsyncStorage `uncategorized_sediment_days` = `0`/`7`/`15`/`30`/`90` |
 | 实体进入未分类 | 写入 `uncategorized_since = Date.now()` |
 | 未分类实体超过 N 天仍未归类 | 自动软删除，直接进入回收站 |
 | 进入回收站后恢复 | `deleted_at = NULL` 且刷新 `uncategorized_since` |
@@ -812,7 +812,7 @@ detail_templates / field_templates:
 | 🟡 P1 | **实体状态按钮合同** | 未选中灰玻璃体块 / 选中白色浮卡，字重最高 600 |
 | 🟡 P1 | **实体小记预览字号** | 小记卡片正文预览走 `13/21/500`，禁止回退到正文级 15 |
 | 🟡 P1 | **模板切换保留核心** | 切换时保留 title/image/notes 和已填写字段值 |
-| 🟡 P1 | **白板坐标顺序** | `ensureSubcategoryGroups()` → `ensureItemBoardPositions()` |
+| 🟡 P1 | **白板坐标顺序** | `ensureSubcategoryGroups(boardId, categoryId)` → `ensureItemBoardPositions(categoryId, boardId)` |
 | 🟡 P1 | **被提及条件渲染** | 无 backlink 时整个 Section 不渲染 |
 
 ## 修改前核查清单

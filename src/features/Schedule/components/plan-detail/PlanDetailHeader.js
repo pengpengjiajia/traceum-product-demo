@@ -1,6 +1,8 @@
 import React from "react";
 import PageSheetHeader from "@shared/components/ui/PageSheetHeader";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import ScheduleDetailContextBadge from "../ScheduleDetailContextBadge";
 
 const PlanDetailHeader = ({
@@ -10,6 +12,8 @@ const PlanDetailHeader = ({
   onMoreOptions,
   onOpenColorPicker,
 }) => {
+  const { t } = useLanguage();
+
   return (
     <PageSheetHeader
       onClose={onClose}
@@ -20,7 +24,7 @@ const PlanDetailHeader = ({
         <ScheduleDetailContextBadge
           onPress={onOpenColorPicker}
           colorType={colorType}
-          typeLabel="项目"
+          typeLabel={getPlanTypeLabel("project", t)}
         />
       }
       right={

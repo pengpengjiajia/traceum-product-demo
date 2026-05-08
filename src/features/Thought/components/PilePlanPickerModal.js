@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import BottomSheet from "@shared/components/ui/BottomSheet";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 
 /**
  * PilePlanPickerModal — 想法堆关联项目/目标的选择器弹窗
@@ -17,18 +19,23 @@ const PilePlanPickerModal = ({
   onLinkPlan,
 }) => {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const projectsAndGoals = plans.filter((p) => p.type === "goal" || p.type === "project");
 
   return (
     <BottomSheet visible={visible} onClose={onClose} height={0.45} showGrabber={true}>
-      <Text style={[styles.title, { color: ac.text1 }]}>关联个人项目 / 长期目标</Text>
+      <Text style={[styles.title, { color: ac.text1 }]}>
+        {t("thoughts.planPicker.title", "关联个人项目 / 长期目标")}
+      </Text>
       <ScrollView style={{ maxHeight: 280 }} showsVerticalScrollIndicator={false}>
         {projectsAndGoals.length === 0 && (
-          <Text style={[styles.emptyText, { color: ac.text3 }]}>暂无项目或目标</Text>
+          <Text style={[styles.emptyText, { color: ac.text3 }]}>
+            {t("thoughts.planPicker.empty", "暂无项目或目标")}
+          </Text>
         )}
         {projectsAndGoals.map((p) => {
           const icon = p.type === "goal" ? "🎯" : "📋";
-          const typeName = p.type === "goal" ? "目标" : "项目";
+          const typeName = getPlanTypeLabel(p.type, t);
           const isAlreadyLinked = pileLinkedPlans.some(
             (lp) => String(lp.id) === String(p.id),
           );
@@ -50,7 +57,9 @@ const PilePlanPickerModal = ({
                 <Text style={[styles.itemTitle, { color: ac.text1 }]}>{p.title}</Text>
                 <Text style={[styles.itemMeta, { color: ac.text3 }]}>
                   {typeName}
-                  {isAlreadyLinked ? " · 已关联" : ""}
+                  {isAlreadyLinked
+                    ? ` · ${t("thoughts.planPicker.linked", "已关联")}`
+                    : ""}
                 </Text>
               </View>
               {isAlreadyLinked && (
@@ -61,7 +70,9 @@ const PilePlanPickerModal = ({
         })}
       </ScrollView>
       <Bounceable onPress={onClose} contentStyle={styles.cancelBtn}>
-        <Text style={{ fontSize: 15, color: ac.text3 }}>取消</Text>
+        <Text style={{ fontSize: 15, color: ac.text3 }}>
+          {t("common.cancel", "取消")}
+        </Text>
       </Bounceable>
     </BottomSheet>
   );

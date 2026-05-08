@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import Bounceable from "./Bounceable";
 
 const SHEET_HIDDEN_OFFSET = 420;
@@ -19,8 +20,8 @@ const WheelPickerSheet = ({
   onConfirm,
   title,
   subtitle,
-  confirmLabel = "完成",
-  confirmingLabel = "保存中",
+  confirmLabel,
+  confirmingLabel,
   children,
   footer,
   contentStyle,
@@ -28,8 +29,11 @@ const WheelPickerSheet = ({
   disabled = false,
 }) => {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const overlayBackground = ac.isDark ? "rgba(0,0,0,0.42)" : "rgba(0,0,0,0.26)";
+  const resolvedConfirmLabel = confirmLabel ?? t("common.done", "完成");
+  const resolvedConfirmingLabel = confirmingLabel ?? t("common.saving", "保存中");
 
   const [isRendered, setIsRendered] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -186,7 +190,7 @@ const WheelPickerSheet = ({
                   { color: isSubmitting || disabled ? ac.text3 : ac.text1 },
                 ]}
               >
-                {isSubmitting ? confirmingLabel : confirmLabel}
+                {isSubmitting ? resolvedConfirmingLabel : resolvedConfirmLabel}
               </Text>
             </Bounceable>
           </View>

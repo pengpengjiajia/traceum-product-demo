@@ -5,6 +5,7 @@ import { Image } from "expo-image";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
+import { useLanguage } from "@shared/i18n";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import { formatLocalDate } from "@shared/utils/date";
 import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
@@ -51,7 +52,7 @@ const BottomImageThumb = memo(function BottomImageThumb({
         delayLongPress={320}
         style={styles.previewImagePress}
       >
-        <Image source={uri} style={styles.previewImage} contentFit="cover" />
+        <Image source={{ uri }} style={styles.previewImage} contentFit="cover" />
       </Bounceable>
       {!readOnly ? (
         <Bounceable style={styles.removeImageBtn} onPress={handleRemove}>
@@ -102,6 +103,7 @@ function BioDetailBody({
   removeImage,
   onScroll,
 }) {
+  const { t } = useLanguage();
   const tagAttribute = useMemo(
     () => getThoughtTagAttribute(thoughtTagLabel, thoughtColor),
     [thoughtColor, thoughtTagLabel],
@@ -163,8 +165,9 @@ function BioDetailBody({
   const handlePreviewInlineImage = useCallback(
     (uri, imageMeta) =>
       setPreviewImage({
-        uri,
         ...(imageMeta || {}),
+        uri: imageMeta?.uri || uri,
+        displayUri: imageMeta?.displayUri || uri,
         kind: "inline",
         deletable: true,
       }),
@@ -194,7 +197,7 @@ function BioDetailBody({
       >
         <TextInput
           style={styles.titleInput}
-          placeholder="标题"
+          placeholder={t("thoughts.editor.titlePlaceholder", "标题")}
           placeholderTextColor="#C7C7CC"
           value={title}
           onChangeText={setTitle}
@@ -247,7 +250,7 @@ function BioDetailBody({
             methodsRef={methodsRef}
             onPreviewImage={handlePreviewInlineImage}
             onRequestDeleteImage={onRequestDeleteInlineImage}
-            placeholder="点击此处开始编写..."
+            placeholder={t("thoughts.editor.bodyPlaceholder", "点击此处开始编写...")}
             placeholderTextColor="#C7C7CC"
             readOnly={readOnly}
           />
@@ -284,7 +287,9 @@ function BioDetailBody({
                   <View style={styles.iterationHeader}>
                     <Ionicons name="time-outline" size={16} color={COLORS.secondaryText} />
                     <Text style={styles.iterationHeaderText}>
-                      迭代历史 ({iterationLogs.length})
+                      {t("thoughts.editor.iterationHistory", "迭代历史 ({{count}})", {
+                        count: iterationLogs.length,
+                      })}
                     </Text>
                   </View>
                   {iterationLogs.map((log) => (
@@ -317,7 +322,7 @@ function BioDetailBody({
                             {log.images.map((uri, imgIdx) => (
                               <Image
                                 key={imgIdx}
-                                source={uri}
+                                source={{ uri }}
                                 style={styles.iterationThumb}
                                 contentFit="cover"
                               />
@@ -332,12 +337,14 @@ function BioDetailBody({
 
               {plantedPlans.length > 0 && (
                 <View style={styles.plantedContainer}>
-                  <Text style={styles.plantedHeader}>已建立规划</Text>
+                  <Text style={styles.plantedHeader}>
+                    {t("thoughts.editor.plantedPlans", "已建立规划")}
+                  </Text>
                   {plantedPlans.map((plan) => {
                     const typeMap = {
-                      habit: "⚡ 行动",
-                      project: "📋 项目",
-                      goal: "🎯 长期目标",
+                      habit: `⚡ ${t("domain.planTypes.habit", "行动")}`,
+                      project: `📋 ${t("domain.planTypes.project", "项目")}`,
+                      goal: `🎯 ${t("domain.planTypes.goal", "长期目标")}`,
                     };
                     return (
                       <View key={plan.id} style={styles.plantedItem}>
@@ -353,7 +360,9 @@ function BioDetailBody({
               {backlinks.length > 0 ? (
                 <View style={styles.backlinksContainer}>
                   <Text style={styles.backlinksHeader}>
-                    被以下想法提及 ({backlinks.length})
+                    {t("thoughts.editor.mentionedByThoughts", "被以下想法提及 ({{count}})", {
+                      count: backlinks.length,
+                    })}
                   </Text>
                   {backlinks.map((link) => (
                     <Bounceable
@@ -375,7 +384,7 @@ function BioDetailBody({
                       />
                       <View style={styles.flex1}>
                         <Text style={styles.backlinkTitle} numberOfLines={1}>
-                          {link.title || "无题"}
+                          {link.title || t("common.untitled", "无题")}
                         </Text>
                         <Text style={styles.backlinkDate}>{link.date}</Text>
                       </View>

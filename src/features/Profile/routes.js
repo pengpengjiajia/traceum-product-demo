@@ -1,5 +1,6 @@
 import DataCenterScreen from './screens/DataCenterScreen';
 import RecycleBinScreen from './screens/RecycleBinScreen';
+import ReviewAlbumMuseumScreen from './screens/ReviewAlbumMuseumScreen';
 import ReviewPlanningMuseumScreen from './screens/ReviewPlanningMuseumScreen';
 import ReviewThoughtMuseumScreen from './screens/ReviewThoughtMuseumScreen';
 import { getScreenProductName } from '@shared/navigation/screenNames';
@@ -18,6 +19,14 @@ export const profileRoutes = [
         component: RecycleBinScreen,
         options: {
             title: getScreenProductName("RecycleBin"),
+            headerShown: false,
+        }
+    },
+    {
+        name: "ReviewAlbumMuseum",
+        component: ReviewAlbumMuseumScreen,
+        options: {
+            title: getScreenProductName("ReviewAlbumMuseum"),
             headerShown: false,
         }
     },

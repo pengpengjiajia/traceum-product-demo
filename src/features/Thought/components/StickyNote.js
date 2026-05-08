@@ -7,6 +7,7 @@ import React, { useRef, useState, useCallback } from 'react';
 import { Text, Animated, PanResponder, StyleSheet } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { WHITEBOARD_GESTURE } from '@engines/whiteboard/whiteboardGestureConfig';
+import { useLanguage } from "@shared/i18n";
 
 const NOTE_W = 140;
 const NOTE_H = 80;
@@ -28,6 +29,7 @@ const StickyNote = ({
     setScrollEnabled,
     zoomScaleRef,
 }) => {
+    const { t } = useLanguage();
     const posRef = useRef({ x: note.x, y: note.y });
     const [posState, setPosState] = useState({ x: note.x, y: note.y });
     const [elevated, setElevated] = useState(false);
@@ -116,7 +118,7 @@ const StickyNote = ({
             ]}
         >
             <Text style={[styles.noteText, { color: c.text }]} numberOfLines={4}>
-                {note.text || '点击编辑'}
+                {note.text || t("whiteboard.stickyNote.editPlaceholder", "点击编辑")}
             </Text>
         </Animated.View>
     );

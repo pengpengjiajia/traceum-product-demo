@@ -59,6 +59,7 @@ const checkCompatibilityFixture = () => {
     assertColumns(dbPath, "items", ["uncategorized_since", "deleted_at"]);
     assertColumns(dbPath, "plans", ["deleted_at"]);
     assertColumns(dbPath, "links", ["source_port", "target_port"]);
+    assertColumns(dbPath, "board_groups", ["category_id", "stage_id"]);
     assertColumns(dbPath, "stages", ["sort_order", "start_date", "end_date", "images"]);
   } finally {
     removeTempDb(dir);

@@ -490,8 +490,12 @@ requireNotInSources(
 );
 
 [
+  "WHITEBOARD_RADIAL_ITEMS",
   'key: "group"',
-  'label: "分组"',
+  'key: "photo"',
+  'key: "camera"',
+  'key: "import"',
+  'fallback: "分组"',
   'boardTypeRef.current === "panorama"',
   "规划空间不使用分组框",
   "createBoardGroup(",
@@ -512,6 +516,10 @@ requireNotInSources(
 );
 
 [
+  "WAREHOUSE_RADIAL_ITEMS",
+  'key: "import_entity"',
+  "warehouseGroupsTitle",
+  "warehouseImageTitle",
   "PANORAMA_RADIAL_ITEMS",
   'key: "import_goal"',
   'key: "import_action"',
@@ -1102,6 +1110,9 @@ requireNotInSources(
   "handleGroupFrameMetrics",
   "getWhiteboardLinkTargetType(fromId)",
   "removeThoughtFromBoard(board?.id, cardId)",
+  "const deleteSelectedCard = async (cardId: WhiteboardCardId) => {",
+  "for (const cardId of deletableIds) {",
+  "await deleteSelectedCard(cardId);",
   "updateThoughtBoardProjection(board?.id",
   "type: planType",
   "return savedItem.id;",
@@ -1117,6 +1128,17 @@ requireNotInSource(
   dragHandlersSource,
   'type: "bio"',
   "Whiteboard plan cards must pass their semantic plan type into BioDetail, not the legacy bio type",
+);
+
+[
+  "const deleteOps = deletableIds.map",
+  "Promise.all(deleteOps)",
+].forEach((snippet) =>
+  requireNotInSource(
+    dragHandlersSource,
+    snippet,
+    `Whiteboard selected-card delete must run serially because deleteThought opens its own SQLite transaction: ${snippet}`,
+  ),
 );
 
 [
@@ -1428,6 +1450,8 @@ requireNotInSource(
   "`ImportCardModal` 禁止再监听 `Keyboard.addListener`",
   "导入必须落到当前白板实际会读取的投影",
   "item 走 `board_item_items`",
+  "编辑模式批量删除选中卡片时必须逐个 `await` 删除",
+  "禁止 `Promise.all` 并发删除",
   "点阵和画布宿主不能被 `canvasReady`",
   "`canvasReady` 只允许表达初始化定位是否完成",
   "`WhiteboardScreen` 禁止再把 `canvasReady` 作为 prop",
@@ -1448,7 +1472,7 @@ requireNotInSource(
   "不提供白板内隐藏/删除活跃规划节点入口",
   "手势阈值统一来源",
   "空白长按径向菜单必须是同一组六槽入口",
-  "`thought` 与 `panorama` 的空白区长按都必须复用同一组",
+  "`thought` / `warehouse` / `panorama` 的空白区长按都必须复用同一组",
   "分组框交互四分区",
   "照片是白板一等内容",
   "必须写入 `WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记",
@@ -1463,6 +1487,8 @@ requireNotInSource(
   "`ImportCardModal` 禁止再监听 `Keyboard.addListener`",
   "导入必须落到当前白板投影",
   "导入 item 走 `board_item_items`",
+  "多选删除禁止并发事务",
+  "必须按选中列表逐个 `await` 删除",
   "必须先把成员卡片最终坐标提交到本地 state 并清掉 preview",
   "实体 `category_id` 和规划 `stage_id` 只是数据语义",
   "卡片拖出框后再次拖分组框必须不再跟随",
@@ -1509,7 +1535,7 @@ requireNotInSource(
   "批量删除选中的卡片",
   "连线通过连线中点删除",
   "长按空白处 → 六槽径向菜单",
-  "`boardType='thought'` 与 `boardType='panorama'` 必须都弹出六槽径向菜单",
+  "`boardType='thought'` / `boardType='warehouse'` / `boardType='panorama'` 必须都弹出同一组六槽径向菜单",
   "白板内新建照片",
   "`WHITEBOARD_IMAGE_CARD_STATUS` 内部状态标记",
   "画布上必须直接显示照片本身",

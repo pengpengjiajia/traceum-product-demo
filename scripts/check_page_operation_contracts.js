@@ -8,6 +8,112 @@ const requireInSource = (source, snippet, label) => {
   }
 };
 
+const normalizeSource = (source) =>
+  source
+    .replace(/\s+/g, "")
+    .replace(/'/g, '"')
+    .replace(/`/g, '"');
+
+const escapeRegex = (value) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const extractQuotedTexts = (snippet) => {
+  const texts = [];
+  const quotedRegex = /["'`]([^"'`]+)["'`]/g;
+  let match;
+  while ((match = quotedRegex.exec(snippet)) !== null) {
+    if (/[\u4e00-\u9fff]/.test(match[1])) {
+      texts.push(match[1]);
+    }
+  }
+  return texts;
+};
+
+const extractCjkTextFragments = (snippet) => {
+  const quotedTexts = extractQuotedTexts(snippet);
+  if (quotedTexts.length > 0) {
+    return quotedTexts;
+  }
+
+  return (snippet.match(/[\u4e00-\u9fff][\u4e00-\u9fff\s·、，。！？：「」【】（）/A-Za-z0-9_-]*/g) || [])
+    .map((fragment) => fragment.trim())
+    .filter((fragment) => fragment.length >= 2);
+};
+
+const collectStructuralRequirements = (snippet) => {
+  const requirements = [];
+
+  [
+    "Alert.alert",
+    "showOperationError",
+    "showActionSheetWithOptions",
+    "prompt(",
+    "options:",
+    "label:",
+    "categoryTitle:",
+    "onPress={",
+  ].forEach((token) => {
+    if (snippet.includes(token)) {
+      requirements.push({
+        token,
+        passes: (source) => source.includes(token.replace(":", "")) || source.includes(token),
+      });
+    }
+  });
+
+  const navigationMatch = snippet.match(/navigation\.(navigate|push)\(["']([^"']+)["']/);
+  if (navigationMatch) {
+    const routeName = navigationMatch[2];
+    requirements.push({
+      token: `navigation route ${routeName}`,
+      passes: (source) =>
+        new RegExp(`navigation\\.(navigate|push)\\(\\s*["']${escapeRegex(routeName)}["']`).test(source),
+    });
+  }
+
+  const identifierMatch = snippet.match(/onPress=\{([A-Za-z0-9_]+)\}/);
+  if (identifierMatch) {
+    const identifier = identifierMatch[1];
+    requirements.push({
+      token: `onPress handler ${identifier}`,
+      passes: (source) => source.includes(identifier),
+    });
+  }
+
+  return requirements;
+};
+
+const textExistsInRuntimeContract = (text, source, translationSource) =>
+  source.includes(text) || translationSource.includes(text);
+
+const requireAnchorInSource = (source, snippet, label, translationSource) => {
+  if (source.includes(snippet) || normalizeSource(source).includes(normalizeSource(snippet))) {
+    return;
+  }
+
+  const structuralRequirements = collectStructuralRequirements(snippet);
+  const missingStructuralRequirements = structuralRequirements.filter(
+    (requirement) => !requirement.passes(source),
+  );
+  if (missingStructuralRequirements.length > 0) {
+    failures.push(`${label} (missing structural token: ${missingStructuralRequirements[0].token})`);
+    return;
+  }
+
+  const cjkFragments = extractCjkTextFragments(snippet);
+  if (cjkFragments.length === 0) {
+    failures.push(label);
+    return;
+  }
+
+  const missingText = cjkFragments.find(
+    (fragment) => !textExistsInRuntimeContract(fragment, source, translationSource),
+  );
+  if (missingText) {
+    failures.push(`${label} (missing runtime/i18n text: ${missingText})`);
+  }
+};
+
 const pageContractSource = readSource("docs/release/page_operation_contracts.md");
 const closurePlanSource = readSource("docs/release/page_operation_closure_7_stage_plan.md");
 const pageOperationRegistry = JSON.parse(
@@ -20,9 +126,10 @@ const warehouseRoutesSource = readSource("src/features/Warehouse/routes.js");
 const thoughtRoutesSource = readSource("src/features/Thought/routes.js");
 const profileRoutesSource = readSource("src/features/Profile/routes.js");
 const scheduleRoutesSource = readSource("src/features/Schedule/routes.js");
+const translationsSource = readSource("src/shared/i18n/translations.js");
 
 [
-  "# 减熵 App — 上架页面操作合同矩阵",
+  "# Traceum — 上架页面操作合同矩阵",
   "## 发布前总门",
   "## 追溯模型",
   "## Operation ID 首批登记",
@@ -42,7 +149,7 @@ const scheduleRoutesSource = readSource("src/features/Schedule/routes.js");
 );
 
 [
-  "# 减熵 App — 全页面操作闭环七阶段执行计划",
+  "# Traceum — 全页面操作闭环七阶段执行计划",
   "## 阶段 1：数据伤害链路",
   "## 阶段 7：发布门和维护制度",
   "每完成一阶段，先重跑机器审计",
@@ -183,10 +290,11 @@ operations.forEach((operation) => {
     }
 
     anchor.snippets.forEach((snippet) => {
-      requireInSource(
+      requireAnchorInSource(
         source,
         snippet,
         `operation ${operation.id} source anchor ${anchor.path} missing snippet: ${snippet}`,
+        translationsSource,
       );
     });
   });

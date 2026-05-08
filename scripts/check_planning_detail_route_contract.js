@@ -10,23 +10,39 @@ const scheduleRoutesSource = readSource("src/features/Schedule/routes.js");
 const schedulePlanDetailSource = readSource(
   "src/features/Schedule/screens/SchedulePlanDetailScreen.js",
 );
-const scheduleModalsSource = readSource("src/features/Schedule/components/ScheduleModals.js");
-const thoughtsModalsSource = readSource("src/features/Thought/components/ThoughtsModals.js");
+const scheduleModalsSource = readSource(
+  "src/features/Schedule/components/ScheduleModals.js",
+);
+const thoughtsModalsSource = readSource(
+  "src/features/Thought/components/ThoughtsModals.js",
+);
 const planNavigationSource = readSource("src/shared/hooks/usePlanNavigation.ts");
-const planPanoramaSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
-const scheduleScreenSource = readSource("src/features/Schedule/screens/ScheduleScreen.js");
+const planPanoramaSource = readSource(
+  "src/features/Schedule/screens/PlanPanoramaScreen.js",
+);
+const scheduleScreenSource = readSource(
+  "src/features/Schedule/screens/ScheduleScreen.js",
+);
 const thoughtsScreenSource = readSource("src/features/Thought/screens/ThoughtsScreen.js");
 const thoughtsActionsSource = readSource(
   "src/features/Thought/hooks/useThoughtsScreenActions.js",
 );
 const actionHelpersSource = readSource("src/features/Schedule/utils/actionHelpers.js");
-const projectProgressSource = readSource("src/features/Schedule/utils/projectProgress.js");
-const visionDetailSource = readSource("src/features/Schedule/components/VisionDetailModal.js");
-const useVisionDetailSource = readSource("src/features/Schedule/hooks/useVisionDetail.ts");
+const projectProgressSource = readSource(
+  "src/features/Schedule/utils/projectProgress.js",
+);
+const visionDetailSource = readSource(
+  "src/features/Schedule/components/VisionDetailModal.js",
+);
+const useVisionDetailSource = readSource(
+  "src/features/Schedule/hooks/useVisionDetail.ts",
+);
 const horizontalDetailModalSource = readSource(
   "src/features/Schedule/components/ScheduleHorizontalDetailModal.js",
 );
-const planDetailSource = readSource("src/features/Schedule/components/PlanDetailModal.js");
+const planDetailSource = readSource(
+  "src/features/Schedule/components/PlanDetailModal.js",
+);
 const planDetailBodySource = readSource(
   "src/features/Schedule/components/plan-detail/PlanDetailBody.js",
 );
@@ -42,8 +58,12 @@ const projectActionRowSource = readSource(
 const projectDetailAuxModalsSource = readSource(
   "src/features/Schedule/components/project-detail/ProjectDetailAuxModals.js",
 );
-const actionDetailSource = readSource("src/features/Schedule/components/ActionDetailModal.js");
-const actionDetailHookSource = readSource("src/features/Schedule/hooks/useActionDetail.ts");
+const actionDetailSource = readSource(
+  "src/features/Schedule/components/ActionDetailModal.js",
+);
+const actionDetailHookSource = readSource(
+  "src/features/Schedule/hooks/useActionDetail.ts",
+);
 const scheduleDetailSpacingSource = readSource(
   "src/features/Schedule/components/scheduleDetailSpacing.js",
 );
@@ -94,7 +114,9 @@ const actionDetailLifecycleSource = readSource(
 const actionDetailMetricsSource = readSource(
   "src/features/Schedule/hooks/useActionDetail.metrics.ts",
 );
-const actionDateFilterSource = readSource("src/features/Schedule/utils/actionDateFilter.js");
+const actionDateFilterSource = readSource(
+  "src/features/Schedule/utils/actionDateFilter.js",
+);
 const useDaseinDataSource = readSource("src/features/Schedule/hooks/useDaseinData.js");
 const usePlanActionsSource = readSource("src/shared/hooks/usePlanActions.js");
 const contextPickerSource = readSource("src/shared/components/domain/ContextPicker.js");
@@ -416,10 +438,7 @@ requireInSource(
   'navigation.navigate("BioDetail"',
   "ActionDetailModal must route the one-line note entry to BioDetail",
 );
-[
-  'type: "stage"',
-  "return stage.id;",
-].forEach((snippet) =>
+['type: "stage"', "return stage.id;"].forEach((snippet) =>
   requireNotInSource(
     failures,
     useVisionDetailSource,
@@ -562,7 +581,7 @@ requireInSource(
 requireInSource(
   failures,
   actionDetailLinkedEntitiesSource,
-  "单位：{hasExplicitUnit ? item.link_unit : \"设置单位\"}",
+  '单位：{hasExplicitUnit ? item.link_unit : "设置单位"}',
   "Linked entity cards must show the explicit unit as the unit source",
 );
 requireInSource(
@@ -571,9 +590,8 @@ requireInSource(
   'const QUICK_UNITS = ["次", "km", "页"];',
   "Linked entity unit picker default quick units must stay non-time and non-duplicated",
 );
-const linkedEntityQuickUnits = actionDetailLinkedEntitiesSource.match(
-  /const QUICK_UNITS = \[([^\]]*)\];/,
-)?.[1] || "";
+const linkedEntityQuickUnits =
+  actionDetailLinkedEntitiesSource.match(/const QUICK_UNITS = \[([^\]]*)\];/)?.[1] || "";
 ["h", "min", "小时", "分钟", "米", "千米"].forEach((forbiddenUnit) => {
   if (linkedEntityQuickUnits.includes(`"${forbiddenUnit}"`)) {
     failures.push(
@@ -872,13 +890,13 @@ requireInSource(
 requireInSource(
   failures,
   wheelPickerSheetSource,
-  "justifyContent: \"flex-end\"",
+  'justifyContent: "flex-end"',
   "WheelPickerSheet must be a bottom sheet instead of a centered floating card",
 );
 requireInSource(
   failures,
   wheelPickerSheetSource,
-  "confirmLabel = \"完成\"",
+  'confirmLabel = "完成"',
   "WheelPickerSheet must use the unified top-right completion action",
 );
 requireInSource(
@@ -1159,6 +1177,18 @@ requireInSource(
 );
 requireInSource(
   failures,
+  contextPickerDataSource,
+  'isExpiredPlanForContextPicker(plan, "project", today)',
+  "Action project picker must hide expired projects from link candidates",
+);
+requireInSource(
+  failures,
+  contextPickerDataSource,
+  'isExpiredPlanForContextPicker(plan, "habit", today)',
+  "Project linked-action picker must hide expired actions from link candidates",
+);
+requireInSource(
+  failures,
   detailModalSkillSource,
   "不渲染独立“无关联”行",
   "mod-goal-system detail contract is missing the no-dedicated-row context picker rule",
@@ -1184,6 +1214,18 @@ requireInSource(
 requireInSource(
   failures,
   detailModalSkillSource,
+  "未过期项目作为候选",
+  "mod-goal-system detail contract must require action project picker candidates to exclude expired projects",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "未关联且未过期的行动",
+  "mod-goal-system detail contract must require project linked-action candidates to exclude expired actions",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
   "选择或取消后保持 sheet 打开",
   "mod-goal-system detail contract is missing the keep-open context picker selection rule",
 );
@@ -1204,6 +1246,30 @@ requireInSource(
   actionDetailAuxModalsSource,
   'targetType={pickerMode === "context" ? "action" : "item"}',
   "ActionDetail context picker must explicitly use action target mode",
+);
+requireNotInSource(
+  failures,
+  actionDetailContentSource,
+  "disabled={isCreateMode}",
+  "Action create mode note row must open BioDetail as a draft instead of being disabled",
+);
+requireInSource(
+  failures,
+  actionDetailSource,
+  'source: isCreateMode ? "auto" : undefined',
+  "Action create mode BioDetail draft must not auto-save a standalone thought before the action is saved",
+);
+requireInSource(
+  failures,
+  actionDetailHookSource,
+  "{ images }",
+  "Action create mode must pass note draft images into the final action create payload",
+);
+requireInSource(
+  failures,
+  actionDetailSkillSource,
+  "创建行动时也必须允许进入 BioDetail 草稿编辑",
+  "mod-schedule action detail contract must require create-mode note draft editing",
 );
 requireInSource(
   failures,
@@ -1865,6 +1931,36 @@ requireInSource(
 requireInSource(
   failures,
   projectDetailSource,
+  "isProjectPastEndDate",
+  "ProjectDetailModal must gate completion/overdue display on the effective project end date",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "isProjectCompleteByProgress",
+  "ProjectDetailModal must let completed progress re-surface Done only after the end date has passed",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "getProjectStatusKey(projectDisplaySnapshot, stats)",
+  "ProjectDetailModal must derive status from locally edited dates and current progress",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
+  "end_date: localEndDate ?? project.end_date ?? null",
+  "ProjectDetailModal must hide Done immediately when a saved local end date moves into the future",
+);
+requireNotInSource(
+  failures,
+  projectDetailSource,
+  "FINAL_PROJECT_STATUSES.has(status)",
+  "ProjectDetailModal must not let a persisted final status override a future end date",
+);
+requireInSource(
+  failures,
+  projectDetailSource,
   "overdue",
   "ProjectDetailModal must render overdue projects as an overdue display state",
 );
@@ -1877,7 +1973,7 @@ requireNotInSource(
 requireNotInSource(
   failures,
   projectDetailSource,
-  "targetStatus = \"done\"",
+  'targetStatus = "done"',
   "ProjectDetailModal must not treat end_date < today as project completion",
 );
 requireInSource(
@@ -2155,6 +2251,18 @@ requireInSource(
   modGoalSkillSource,
   "应完成次数由行动 `start_date/end_date/frequency_type/frequency_value` 计算",
   "mod-goal-system root skill must define how project required occurrences are calculated",
+);
+requireInSource(
+  failures,
+  modGoalSkillSource,
+  "项目状态只做日期展示态",
+  "mod-goal-system root skill is missing the date-gated project status rule",
+);
+requireInSource(
+  failures,
+  detailModalSkillSource,
+  "把 `end_date` 从过去改到未来必须立刻隐藏 Done",
+  "mod-goal-system detail contract is missing the future-end-date Done hiding rule",
 );
 requireInSource(
   failures,

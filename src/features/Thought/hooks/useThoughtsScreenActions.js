@@ -15,6 +15,7 @@ import {
   THOUGHT_UNCATEGORIZED_ID,
 } from "@shared/database";
 import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";
+import { useLanguage } from "@shared/i18n";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
@@ -47,6 +48,7 @@ export default function useThoughtsScreenActions({
   moveDraftItems = [],
   onClearMoveDraftItems,
 }) {
+  const { t } = useLanguage();
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
   const [showPilePlanPicker, setShowPilePlanPicker] = useState(false);
 
@@ -193,12 +195,12 @@ export default function useThoughtsScreenActions({
     if (!canCreatePileFromSelection) return;
 
     prompt(
-      "新建想法堆",
-      "请输入想法堆名称",
+      t("thoughts.piles.createTitle", "新建想法堆"),
+      t("thoughts.piles.createMessage", "请输入想法堆名称"),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "创建",
+          text: t("common.create", "创建"),
           onPress: async (text) => {
             if (!text || !text.trim()) return;
             const validName = text.trim();
@@ -209,7 +211,13 @@ export default function useThoughtsScreenActions({
             setSelectedThoughtIds(new Set());
             onClearMoveDraftItems?.();
             await refreshThoughtLists();
-            Alert.alert("已创建", `成功归档 ${idsToMove.length} 个想法到 "${validName}"`);
+            Alert.alert(
+              t("thoughts.piles.createdTitle", "已创建"),
+              t("thoughts.piles.createdMessage", "成功归档 {{count}} 个想法到「{{name}}」", {
+                count: idsToMove.length,
+                name: validName,
+              }),
+            );
           },
         },
       ],
@@ -222,6 +230,7 @@ export default function useThoughtsScreenActions({
     setSelectedThoughtIds,
     onClearMoveDraftItems,
     canCreatePileFromSelection,
+    t,
   ]);
 
   const handleAddThought = useCallback(() => {
@@ -261,31 +270,40 @@ export default function useThoughtsScreenActions({
   ]);
 
   const handleBatchDelete = useCallback(() => {
-    Alert.alert("确认删除", `将删除选中的 ${selectedThoughtIds.size} 项，它们会进入回收站。`, [
-      { text: "取消", style: "cancel" },
-      {
-        text: "删除",
-        style: "destructive",
-        onPress: async () => {
-          for (const item of selectedItems) {
-            if (item.type === "diary") {
-              await deleteDiary(item.id);
-            } else {
-              await deleteThought(item.id);
+    Alert.alert(
+      t("thoughts.selection.deleteTitle", "确认删除"),
+      t(
+        "thoughts.selection.deleteMessage",
+        "将删除选中的 {{count}} 项，它们会进入回收站。",
+        { count: selectedThoughtIds.size },
+      ),
+      [
+        { text: t("common.cancel", "取消"), style: "cancel" },
+        {
+          text: t("common.delete", "删除"),
+          style: "destructive",
+          onPress: async () => {
+            for (const item of selectedItems) {
+              if (item.type === "diary") {
+                await deleteDiary(item.id);
+              } else {
+                await deleteThought(item.id);
+              }
             }
-          }
-          setSelectedThoughtIds(new Set());
-          onClearMoveDraftItems?.();
-          await refreshThoughtLists();
+            setSelectedThoughtIds(new Set());
+            onClearMoveDraftItems?.();
+            await refreshThoughtLists();
+          },
         },
-      },
-    ]);
+      ],
+    );
   }, [
     onClearMoveDraftItems,
     refreshThoughtLists,
     selectedItems,
     selectedThoughtIds.size,
     setSelectedThoughtIds,
+    t,
   ]);
 
   const handleBatchPin = useCallback(
@@ -310,14 +328,20 @@ export default function useThoughtsScreenActions({
         await refreshThoughtLists();
 
         if (hasDiary) {
-          Alert.alert("部分操作成功", "日记暂不支持置顶，仅处理了想法。");
+          Alert.alert(
+            t("thoughts.selection.partialPinTitle", "部分操作成功"),
+            t("thoughts.selection.diaryPinUnsupported", "日记暂不支持置顶，仅处理了想法。"),
+          );
         }
       } catch (e) {
         console.error("Pin failed:", e);
-        Alert.alert("操作失败", "出了点小问题，再试一次？");
+        Alert.alert(
+          t("thoughts.selection.operationFailedTitle", "操作失败"),
+          t("thoughts.selection.operationFailedMessage", "出了点小问题，再试一次？"),
+        );
       }
     },
-    [onClearMoveDraftItems, refreshThoughtLists, selectedItems, setSelectedThoughtIds],
+    [onClearMoveDraftItems, refreshThoughtLists, selectedItems, setSelectedThoughtIds, t],
   );
 
   const handleMoveSelected = useCallback(async (options = {}) => {
@@ -351,7 +375,10 @@ export default function useThoughtsScreenActions({
       await refreshThoughtLists();
 
       if (hasDiary) {
-        Alert.alert("部分移动成功", "日记暂不支持移动，仅移动了想法。");
+        Alert.alert(
+          t("thoughts.selection.partialMoveTitle", "部分移动成功"),
+          t("thoughts.selection.diaryMoveUnsupported", "日记暂不支持移动，仅移动了想法。"),
+        );
       }
       return;
     }
@@ -370,43 +397,52 @@ export default function useThoughtsScreenActions({
     setSelectedThoughtIds,
     setValidatedMoveTargetId,
     resetMoveTarget,
+    t,
   ]);
 
   const handleAddVision = useCallback(() => {
-    prompt("新建长期目标", "输入目标名称", async (text) => {
-      if (!text || !text.trim()) return;
+    prompt(
+      t("planning.create.addGoalTitle", "新增长期目标"),
+      t("planning.create.addGoalMessage", "输入目标名称："),
+      async (text) => {
+        if (!text || !text.trim()) return;
 
-      const newPlan = await insertPlan(
-        "goal",
-        text.trim(),
-        "",
-        getTodayDate(),
-        null,
-        null,
-        0,
-        "pure",
-        null,
-        null,
-        null,
-      );
-      await loadPlans();
-      if (newPlan) {
-        navigation.navigate("SchedulePlanDetail", {
-          detailType: "goal",
-          plan: newPlan,
-        });
-      }
-    });
-  }, [loadPlans, navigation]);
+        const newPlan = await insertPlan(
+          "goal",
+          text.trim(),
+          "",
+          getTodayDate(),
+          null,
+          null,
+          0,
+          "pure",
+          null,
+          null,
+          null,
+        );
+        await loadPlans();
+        if (newPlan) {
+          navigation.navigate("SchedulePlanDetail", {
+            detailType: "goal",
+            plan: newPlan,
+          });
+        }
+      },
+    );
+  }, [loadPlans, navigation, t]);
 
   const handleAddStandaloneProject = useCallback(() => {
-    prompt("新建项目", "输入项目名称", async (text) => {
-      if (text && text.trim()) {
-        await addProject(null, text.trim(), null);
-        loadPlans();
-      }
-    });
-  }, [loadPlans]);
+    prompt(
+      t("planning.create.addProjectTitle", "新增项目"),
+      t("planning.create.addProjectMessage", "输入项目名称："),
+      async (text) => {
+        if (text && text.trim()) {
+          await addProject(null, text.trim(), null);
+          loadPlans();
+        }
+      },
+    );
+  }, [loadPlans, t]);
 
   const loadPileLinkedPlans = useCallback(async () => {
     if (currentPile?.id) {
@@ -467,12 +503,12 @@ export default function useThoughtsScreenActions({
     if (!currentPile?.id) return;
 
     prompt(
-      "重命名想法堆",
-      "请输入新的想法堆标题",
+      t("thoughts.piles.renameTitle", "重命名想法堆"),
+      t("thoughts.piles.renameMessage", "请输入新的想法堆标题"),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "确定",
+          text: t("common.confirm", "确定"),
           onPress: async (text) => {
             const nextTitle = text?.trim();
             if (!nextTitle || nextTitle === currentPile.title) return;
@@ -483,7 +519,10 @@ export default function useThoughtsScreenActions({
               await refreshThoughtLists();
             } catch (error) {
               console.error("[ThoughtsScreen] rename pile failed:", error);
-              Alert.alert("重命名失败", "想法堆标题没有保存成功，请稍后重试。");
+              Alert.alert(
+                t("thoughts.piles.renameFailedTitle", "重命名失败"),
+                t("thoughts.piles.renameFailedMessage", "想法堆标题没有保存成功，请稍后重试。"),
+              );
             }
           },
         },
@@ -491,31 +530,39 @@ export default function useThoughtsScreenActions({
       "plain-text",
       currentPile.title || "",
     );
-  }, [currentPile, navigation, refreshThoughtLists]);
+  }, [currentPile, navigation, refreshThoughtLists, t]);
 
   const handleSubPillDeletePrompt = useCallback(
     (id, label) => {
-      Alert.alert("确认删除", `删除子栏「${label}」？其中想法会移回上级或未分类。`, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "删除",
-          style: "destructive",
-          onPress: () => handleSubCategoryDelete(id),
-        },
-      ]);
+      Alert.alert(
+        t("thoughts.selection.deleteTitle", "确认删除"),
+        t(
+          "thoughts.piles.deleteSubColumnMessage",
+          "删除子栏「{{name}}」？其中想法会移回上级或未分类。",
+          { name: label },
+        ),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          {
+            text: t("common.delete", "删除"),
+            style: "destructive",
+            onPress: () => handleSubCategoryDelete(id),
+          },
+        ],
+      );
     },
-    [handleSubCategoryDelete],
+    [handleSubCategoryDelete, t],
   );
 
   const handleSubPillAddPrompt = useCallback(
     (parentIdForAdd) => {
       prompt(
-        "新增子栏",
-        "请输入子栏名称：",
+        t("thoughts.piles.addSubColumnTitle", "新增子栏"),
+        t("thoughts.piles.addSubColumnMessage", "请输入子栏名称："),
         [
-          { text: "取消", style: "cancel" },
+          { text: t("common.cancel", "取消"), style: "cancel" },
           {
-            text: "确定",
+            text: t("common.confirm", "确定"),
             onPress: (name) => {
               if (name && name.trim()) {
                 handleSubCategoryAdd(parentIdForAdd, name.trim());
@@ -527,25 +574,31 @@ export default function useThoughtsScreenActions({
         "",
       );
     },
-    [handleSubCategoryAdd],
+    [handleSubCategoryAdd, t],
   );
 
   const handleUnlinkPilePlan = useCallback(
     (plan) => {
       if (!currentPile?.id) return;
-      Alert.alert("取消关联", `取消与「${plan.title}」的关联？`, [
-        { text: "取消", style: "cancel" },
-        {
-          text: "确定",
-          style: "destructive",
-          onPress: async () => {
-            await deleteLink(currentPile.id, String(plan.id), plan.type, "plant", "thought");
-            loadPileLinkedPlans();
+      Alert.alert(
+        t("thoughts.piles.unlinkTitle", "取消关联"),
+        t("thoughts.piles.unlinkMessage", "取消与「{{name}}」的关联？", {
+          name: plan.title,
+        }),
+        [
+          { text: t("common.cancel", "取消"), style: "cancel" },
+          {
+            text: t("common.confirm", "确定"),
+            style: "destructive",
+            onPress: async () => {
+              await deleteLink(currentPile.id, String(plan.id), plan.type, "plant", "thought");
+              loadPileLinkedPlans();
+            },
           },
-        },
-      ]);
+        ],
+      );
     },
-    [currentPile?.id, loadPileLinkedPlans],
+    [currentPile?.id, loadPileLinkedPlans, t],
   );
 
   return {

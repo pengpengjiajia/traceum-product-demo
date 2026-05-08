@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { Alert } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import {
     getBacklinks,
     getItemManualNotes,
@@ -67,6 +68,7 @@ const removeLegacyBio = (list, target) => {
  * 加载、合并、去重、排序逻辑，以及跳转到 BioDetail 的导航函数。
  */
 export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoLogs, navigation }) {
+    const { t } = useLanguage();
     const [mentionedDiaries, setMentionedDiaries] = useState([]);
     const [manualNotes, setManualNotes] = useState([]);
     const [iterationLinks, setIterationLinks] = useState({ predecessor: null, successor: null });
@@ -151,7 +153,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                         if (newBioItem.id) {
                             await updateThought(
                                 newBioItem.id,
-                                newBioItem.title || "实体小记",
+                                newBioItem.title || t("warehouse.detail.entityNotes", "实体小记"),
                                 newBioItem.content,
                                 newBioItem.date,
                                 newBioItem.images,
@@ -162,7 +164,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                         }
                         // ★ 无 id → 首次 INSERT
                         const thoughtId = await insertThought(
-                            newBioItem.title || "实体小记",
+                            newBioItem.title || t("warehouse.detail.entityNotes", "实体小记"),
                             newBioItem.content,
                             newBioItem.date,
                             newBioItem.images,
@@ -174,7 +176,10 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                         return thoughtId; // ★ 返回 id → useBioEditor 的 liveIdRef 记录，后续 auto-save 走 UPDATE
                     } catch (e) {
                         console.error("Failed to add thought note", e);
-                        Alert.alert("保存失败", "无法创建记录");
+                        Alert.alert(
+                            t("warehouse.detail.saveFailedTitle", "保存失败"),
+                            t("warehouse.detail.createNoteFailed", "无法创建记录"),
+                        );
                     }
                 } else {
                     const localId = newBioItem.id || createLocalBioId();
@@ -189,7 +194,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                 }
             },
         });
-    }, [item, navigation, setBiography, loadNotes]);
+    }, [item, navigation, setBiography, loadNotes, t]);
 
     // 跳转到编辑小记
     const goToEditBio = useCallback((bioItem) => {
@@ -213,7 +218,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                     try {
                         await updateThought(
                             bioItem.id,
-                            updatedBioItem.title || "实体小记",
+                            updatedBioItem.title || t("warehouse.detail.entityNotes", "实体小记"),
                             updatedBioItem.content,
                             updatedBioItem.date,
                             updatedBioItem.images,
@@ -233,7 +238,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                         if (hasStableId(updatedBioItem.id)) {
                             await updateThought(
                                 updatedBioItem.id,
-                                updatedBioItem.title || "实体小记",
+                                updatedBioItem.title || t("warehouse.detail.entityNotes", "实体小记"),
                                 updatedBioItem.content,
                                 updatedBioItem.date,
                                 updatedBioItem.images,
@@ -245,7 +250,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                         }
 
                         const thoughtId = await insertThought(
-                            updatedBioItem.title || "实体小记",
+                            updatedBioItem.title || t("warehouse.detail.entityNotes", "实体小记"),
                             updatedBioItem.content,
                             updatedBioItem.date,
                             updatedBioItem.images,
@@ -301,7 +306,7 @@ export function useItemNotes({ item, biography, setBiography, autoLogs, setAutoL
                 }
             },
         });
-    }, [item, navigation, biography, setBiography, setAutoLogs, loadNotes, persistBiography]);
+    }, [item, navigation, biography, setBiography, setAutoLogs, loadNotes, persistBiography, t]);
 
     return {
         mentionedDiaries,

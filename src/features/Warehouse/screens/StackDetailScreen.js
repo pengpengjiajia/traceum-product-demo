@@ -15,14 +15,16 @@ import Bounceable from '@shared/components/ui/Bounceable';
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { updateItem } from '@shared/database';
+import { useLanguage } from "@shared/i18n";
 
 const CARD_SIZE = 100;
 const IMAGE_RADIUS = 16;
 
 export default function StackDetailScreen({ route, navigation }) {
   const { stackItem, onSave } = route.params || {};
+  const { t } = useLanguage();
 
-  const [name, setName] = useState(stackItem?.title || "新堆叠");
+  const [name, setName] = useState(stackItem?.title || t("warehouse.detail.newStack", "新堆叠"));
   const [children, setChildren] = useState(stackItem?.children || []);
   const [deletedChildIds, setDeletedChildIds] = useState([]);
 
@@ -60,8 +62,8 @@ export default function StackDetailScreen({ route, navigation }) {
     navigation.setOptions({
       headerTitle: () => (
         <HeaderTitleInput
-          initialName={stackItem?.title || "新堆叠"}
-          placeholder="堆叠名称"
+          initialName={stackItem?.title || t("warehouse.detail.newStack", "新堆叠")}
+          placeholder={t("warehouse.detail.stackName", "堆叠名称")}
           onNameChange={(text) => {
             nameRef.current = text;
             setName(text);
@@ -77,7 +79,7 @@ export default function StackDetailScreen({ route, navigation }) {
         />
       ),
     });
-  }, [handleSave, navigation, stackItem?.title]);
+  }, [handleSave, navigation, stackItem?.title, t]);
 
   // --- Child Handlers ---
   const handleUpdateChild = useCallback(async (updatedChild) => {
@@ -113,18 +115,24 @@ export default function StackDetailScreen({ route, navigation }) {
       onPress={() => {
         navigation.navigate("AddItem", {
           item,
-          categoryTitle: "实体详情",
+          categoryTitle: t("warehouse.detail.entityDetail", "实体详情"),
           onSave: handleUpdateChild,
           onDelete: () => handleDeleteChild(item.id),
         });
       }}
       onLongPress={() => {
         Alert.alert(
-          '移除实体',
-          `将 "${item.title}" 从堆叠中移除？`,
+          t("warehouse.detail.removeEntity", "移除实体"),
+          t("warehouse.detail.removeFromStackMessage", "将「{{name}}」从堆叠中移除？", {
+            name: item.title,
+          }),
           [
-            { text: '取消', style: 'cancel' },
-            { text: '移除', style: 'destructive', onPress: () => handleDeleteChild(item.id) },
+            { text: t("common.cancel", "取消"), style: 'cancel' },
+            {
+              text: t("warehouse.detail.remove", "移除"),
+              style: 'destructive',
+              onPress: () => handleDeleteChild(item.id),
+            },
           ],
         );
       }}
@@ -160,7 +168,7 @@ export default function StackDetailScreen({ route, navigation }) {
         <Text numberOfLines={1} style={styles.cardSubtitle}>{item.subtitle}</Text>
       )}
     </Bounceable>
-  ), [navigation, handleUpdateChild, handleDeleteChild]);
+  ), [navigation, handleUpdateChild, handleDeleteChild, t]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -168,7 +176,11 @@ export default function StackDetailScreen({ route, navigation }) {
       <View style={styles.centerArea}>
         {children.length > 0 ? (
           <>
-            <Text style={styles.countLabel}>{children.length} 个实体</Text>
+            <Text style={styles.countLabel}>
+              {t("warehouse.detail.entitiesCount", "{{count}} 个实体", {
+                count: children.length,
+              })}
+            </Text>
             <FlatList
               data={children}
               renderItem={renderChildCard}
@@ -186,7 +198,7 @@ export default function StackDetailScreen({ route, navigation }) {
             icon="layers-outline"
             iconSize={48}
             iconColor="#C4C8CC"
-            title="堆叠中暂无实体"
+            title={t("warehouse.detail.emptyStack", "堆叠中暂无实体")}
             style={styles.emptyContainer}
             titleStyle={[styles.emptyText, { marginTop: 12 }]}
           />

@@ -1,6 +1,6 @@
 ---
 name: sys-naming-and-data
-description: 减熵 App 命名词典 + 数据模型速查 — 写数据相关代码时必须自动对齐
+description: Traceum 命名词典 + 数据模型速查 — 写数据相关代码时必须自动对齐
 depends: []
 ---
 

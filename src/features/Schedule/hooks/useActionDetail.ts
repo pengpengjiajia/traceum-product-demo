@@ -18,6 +18,7 @@ import {
 import {
   showActionSheetWithOptions,
 } from "@shared/services/platformDialogs";
+import { useLanguage } from "@shared/i18n";
 
 import {
   getErrorMessage,
@@ -57,6 +58,7 @@ export default function useActionDetail({
   initialContent = null,
   initialImages = null,
 }: UseActionDetailParams) {
+  const { t } = useLanguage();
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [fullLogs, setFullLogs] = useState<LogRow[] | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -138,6 +140,7 @@ export default function useActionDetail({
     setUserLabels,
     setLocalHabit,
     setLocalParent,
+    defaultActionTitle: t("planning.detail.newAction", "新建行动"),
   });
 
   const {
@@ -155,6 +158,7 @@ export default function useActionDetail({
     calculateTotalTimes,
     calculateDuration,
   } = useActionDetailMetrics({
+    t,
     isCreateMode,
     fullLogs,
     habitLogs,
@@ -237,7 +241,10 @@ export default function useActionDetail({
     }
 
     if (!titleInput.trim()) {
-      Alert.alert("提示", "标题不能为空");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.titleRequired", "标题不能为空"),
+      );
       return;
     }
 
@@ -248,11 +255,14 @@ export default function useActionDetail({
     }
 
     setIsEditingTitle(false);
-  }, [content, habit, isCreateMode, onUpdate, titleInput]);
+  }, [content, habit, isCreateMode, onUpdate, t, titleInput]);
 
   const handleCreateHabit = useCallback(async () => {
     if (!titleInput.trim()) {
-      Alert.alert("提示", "请输入行动标题");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("planning.detail.actionTitleRequired", "请输入行动标题"),
+      );
       return;
     }
 
@@ -276,6 +286,7 @@ export default function useActionDetail({
         createLinkedItems,
         startTime,
         endTime,
+        { images },
       );
     }
 
@@ -288,6 +299,7 @@ export default function useActionDetail({
     createParent,
     createStartDate,
     freqEnabled,
+    images,
     onClose,
     onCreate,
     tempEndHour,
@@ -296,6 +308,7 @@ export default function useActionDetail({
     tempFreqValue,
     tempStartHour,
     tempStartMinute,
+    t,
     timeEnabled,
     titleInput,
   ]);
@@ -327,38 +340,51 @@ export default function useActionDetail({
       return;
     }
 
-    const options = ["取消", "删除行动"];
+    const options = [
+      t("common.cancel", "取消"),
+      t("planning.detail.deleteAction", "删除行动"),
+    ];
     showActionSheetWithOptions(
       { options, destructiveButtonIndex: 1, cancelButtonIndex: 0 },
       (index) => {
         if (index === 1) {
-          Alert.alert("删除", "确定删除该行动吗？", [
-            { text: "取消" },
-            {
-              text: "删除",
-              style: "destructive",
-              onPress: async () => {
-                try {
-                  const deleted = await onDelete?.(habit.id);
-                  if (deleted === false) {
-                    return;
+          Alert.alert(
+            t("common.delete", "删除"),
+            t("planning.detail.deleteActionConfirm", "确定删除该行动吗？"),
+            [
+              { text: t("common.cancel", "取消") },
+              {
+                text: t("common.delete", "删除"),
+                style: "destructive",
+                onPress: async () => {
+                  try {
+                    const deleted = await onDelete?.(habit.id);
+                    if (deleted === false) {
+                      return;
+                    }
+                    onClose();
+                  } catch (error) {
+                    console.error("delete action failed:", error);
+                    Alert.alert(
+                      t("planning.detail.deleteActionFailedTitle", "删除失败"),
+                      t("planning.detail.deleteActionFailedMessage", "无法删除该行动"),
+                    );
                   }
-                  onClose();
-                } catch (error) {
-                  console.error("delete action failed:", error);
-                  Alert.alert("删除失败", "无法删除该行动");
-                }
+                },
               },
-            },
-          ]);
+            ],
+          );
         }
       },
     );
-  }, [habit?.id, onClose, onDelete]);
+  }, [habit?.id, onClose, onDelete, t]);
 
   const handleAppleSync = useCallback(async () => {
     if (!supportsAppleCalendarSync && !supportsAppleReminderSync) {
-      Alert.alert("当前平台暂不支持", "系统日历 / 提醒事项同步当前仅在 iOS 提供。");
+      Alert.alert(
+        t("planning.detail.appleSyncUnsupportedTitle", "当前平台暂不支持"),
+        t("planning.detail.appleSyncUnsupportedMessage", "系统日历 / 提醒事项同步当前仅在 iOS 提供。"),
+      );
       return;
     }
 
@@ -372,7 +398,10 @@ export default function useActionDetail({
         (!supportsAppleCalendarSync || calendarEnabled !== "true") &&
         (!supportsAppleReminderSync || remindersEnabled !== "true")
       ) {
-        Alert.alert("未开启同步", "请在设置页开启 Apple 日历或提醒事项同步");
+        Alert.alert(
+          t("planning.detail.appleSyncDisabledTitle", "未开启同步"),
+          t("planning.detail.appleSyncDisabledMessage", "请在设置页开启 Apple 日历或提醒事项同步"),
+        );
         return;
       }
 
@@ -398,12 +427,15 @@ export default function useActionDetail({
       }
 
       if (synced) {
-        Alert.alert("✅ 已同步", "行动已同步到 Apple 日历/提醒事项");
+        Alert.alert(
+          t("planning.detail.appleSyncDoneTitle", "已同步"),
+          t("planning.detail.appleSyncDoneMessage", "行动已同步到 Apple 日历/提醒事项"),
+        );
       }
     } catch (error) {
-      Alert.alert("同步失败", getErrorMessage(error));
+      Alert.alert(t("planning.detail.syncFailedTitle", "同步失败"), getErrorMessage(error));
     }
-  }, [habit, localHabit]);
+  }, [habit, localHabit, t]);
 
   return {
     currentMonth,

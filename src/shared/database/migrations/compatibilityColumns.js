@@ -46,6 +46,8 @@ export const ensureCompatibilityColumns = async (db) => {
   await addColumnIfNotExists(db, "items", "detail_template_id", "TEXT");
   await addColumnIfNotExists(db, "links", "source_port", "TEXT");
   await addColumnIfNotExists(db, "links", "target_port", "TEXT");
+  await addColumnIfNotExists(db, "board_groups", "category_id", "TEXT");
+  await addColumnIfNotExists(db, "board_groups", "stage_id", "TEXT");
   await addColumnIfNotExists(db, "stages", "sort_order", "INTEGER DEFAULT 0");
   await addColumnIfNotExists(db, "stages", "start_date", "TEXT");
   await addColumnIfNotExists(db, "stages", "end_date", "TEXT");

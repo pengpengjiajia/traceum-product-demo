@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, View, Text, ScrollView } from "react-native";
 import { Image } from "expo-image";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { HOME_TEXT, READING } from "@shared/theme";
 
 const COLORS = {
@@ -29,11 +30,13 @@ const getNoteKey = (noteItem, index) => {
  * 渲染实体小记列表（combinedNotes），包含空状态提示。
  */
 export default function NotesList({ combinedNotes, onEditNote }) {
+    const { t } = useLanguage();
+
     if (combinedNotes.length === 0) {
         return (
             <View style={styles.empty}>
                 <Text style={styles.emptyText}>
-                    留白，也是一种记录
+                    {t("warehouse.detail.blankNote", "留白，也是一种记录")}
                 </Text>
             </View>
         );
@@ -57,11 +60,13 @@ export default function NotesList({ combinedNotes, onEditNote }) {
                                         style={styles.titleText}
                                         numberOfLines={1}
                                     >
-                                        {noteItem.title || "实体小记"}
+                                        {noteItem.title || t("warehouse.detail.entityNotes", "实体小记")}
                                     </Text>
                                     {noteItem.source === "auto" && (
                                         <View style={styles.autoBadge}>
-                                            <Text style={styles.autoBadgeText}>自动</Text>
+                                            <Text style={styles.autoBadgeText}>
+                                                {t("warehouse.detail.auto", "自动")}
+                                            </Text>
                                         </View>
                                     )}
                                 </View>

@@ -21,6 +21,8 @@ import {
   syncMentionLinks,
 } from "@shared/database";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
+import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import { getTodayDate } from "@shared/utils/date";
 import Bounceable from "@shared/components/ui/Bounceable";
 
@@ -61,6 +63,7 @@ export default function ScheduleModals({
   setSearchVisible,
 }) {
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
 
   return (
     <>
@@ -256,13 +259,7 @@ export default function ScheduleModals({
                 }}
               />
               <Text style={{ fontSize: 13, color: ac.text3 }}>
-                {item.type === "goal"
-                  ? "目标"
-                  : item.type === "project"
-                    ? "项目"
-                    : item.type === "habit"
-                      ? "行动"
-                      : item.type}
+                {getPlanTypeLabel(item.type, t)}
               </Text>
             </View>
             <Text
@@ -286,7 +283,7 @@ export default function ScheduleModals({
             ) : null}
           </Bounceable>
         )}
-        placeholder="搜索目标/项目/行动..."
+        placeholder={t("common.searchPlansPlaceholder", "搜索目标/项目/行动...")}
         keyExtractor={(item) => item.id}
       />
     </>

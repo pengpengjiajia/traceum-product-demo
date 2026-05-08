@@ -1,6 +1,7 @@
 import React from "react";
 
 import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
+import { useLanguage } from "@shared/i18n";
 import { persistImageUri } from "@shared/utils/persistImageUris";
 
 import CategoryPickerModal from "../components/CategoryPickerModal";
@@ -31,55 +32,59 @@ const AddItemScreenModals = ({
   handleFarewellAndIterate,
   cancelFarewell,
   handleAddImage,
-}) => (
-  <>
-    <ImageCropModal
-      visible={isCropModalVisible}
-      imageUri={tempImageUri}
-      onClose={closeCropModal}
-      onConfirm={async (croppedUri) => {
-        try {
-          const permanentPath = await persistImageUri(croppedUri, "item");
-          setImage(permanentPath);
-        } catch (error) {
-          console.error("Save image failed", error);
-        }
-        closeCropModal();
-      }}
-    />
+}) => {
+  const { t } = useLanguage();
 
-    <CategoryPickerModal
-      visible={isCategoryPickerVisible}
-      categories={categories}
-      onSelect={(categoryId) => {
-        setSelectedCategory(categoryId);
-        setCategoryPickerVisible(false);
-        setStatus("正在使用");
-      }}
-      onClose={() => setCategoryPickerVisible(false)}
-    />
+  return (
+    <>
+      <ImageCropModal
+        visible={isCropModalVisible}
+        imageUri={tempImageUri}
+        onClose={closeCropModal}
+        onConfirm={async (croppedUri) => {
+          try {
+            const permanentPath = await persistImageUri(croppedUri, "item");
+            setImage(permanentPath);
+          } catch (error) {
+            console.error("Save image failed", error);
+          }
+          closeCropModal();
+        }}
+      />
 
-    <CustomCalendarModal
-      visible={isCalendarVisible}
-      onClose={closeCalendar}
-      onDateSelect={handleDateSelect}
-      selectedDate={selectedDateValue}
-      title="选择日期"
-    />
+      <CategoryPickerModal
+        visible={isCategoryPickerVisible}
+        categories={categories}
+        onSelect={(categoryId) => {
+          setSelectedCategory(categoryId);
+          setCategoryPickerVisible(false);
+          setStatus("正在使用");
+        }}
+        onClose={() => setCategoryPickerVisible(false)}
+      />
 
-    <FarewellModal
-      visible={showFarewellModal}
-      item={item}
-      farewellReflection={farewellReflection}
-      setFarewellReflection={setFarewellReflection}
-      farewellImages={farewellImages}
-      setFarewellImages={setFarewellImages}
-      onConfirmFarewell={handleConfirmFarewell}
-      onFarewellAndIterate={handleFarewellAndIterate}
-      onCancel={cancelFarewell}
-      handleAddImage={handleAddImage}
-    />
-  </>
-);
+      <CustomCalendarModal
+        visible={isCalendarVisible}
+        onClose={closeCalendar}
+        onDateSelect={handleDateSelect}
+        selectedDate={selectedDateValue}
+        title={t("warehouse.detail.selectDate", "选择日期")}
+      />
+
+      <FarewellModal
+        visible={showFarewellModal}
+        item={item}
+        farewellReflection={farewellReflection}
+        setFarewellReflection={setFarewellReflection}
+        farewellImages={farewellImages}
+        setFarewellImages={setFarewellImages}
+        onConfirmFarewell={handleConfirmFarewell}
+        onFarewellAndIterate={handleFarewellAndIterate}
+        onCancel={cancelFarewell}
+        handleAddImage={handleAddImage}
+      />
+    </>
+  );
+};
 
 export default React.memo(AddItemScreenModals);

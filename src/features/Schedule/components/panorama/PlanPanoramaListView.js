@@ -2,6 +2,12 @@ import React from "react";
 import { Animated, View, ScrollView, Text } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
+import {
+  formatActionCount,
+  formatProjectCount,
+  getSoulDisplayLabel,
+} from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { getSoulAttribute } from "@shared/theme/constants";
 
 const SCOPE_ALL = "all";
@@ -33,6 +39,7 @@ const ProjectRow = ({
   onOpenPlanDetail,
   extraStyle,
   scopeRevealStyle,
+  t,
 }) => {
   const row = (
     <Bounceable
@@ -53,7 +60,7 @@ const ProjectRow = ({
 
           {actions.length > 0 ? (
             <Text style={[styles.projectMeta, { color }]} numberOfLines={1}>
-              {actions.length} 个行动
+              {formatActionCount(t, actions.length)}
             </Text>
           ) : null}
         </View>
@@ -124,6 +131,7 @@ const StandaloneActionProject = ({
   onOpenPlanDetail,
   leadingGap = false,
   scopeRevealStyle,
+  t,
 }) => {
   const row = (
     <View
@@ -138,11 +146,11 @@ const StandaloneActionProject = ({
       <View style={styles.projectBody}>
         <View style={styles.projectTitleRow}>
           <Text style={styles.projectTitle} numberOfLines={1}>
-            独立行动
+            {t("planning.standaloneActions", "独立行动")}
           </Text>
 
           <Text style={[styles.projectMeta, { color: group.color }]} numberOfLines={1}>
-            {group.actions.length} 个行动
+            {formatActionCount(t, group.actions.length)}
           </Text>
         </View>
 
@@ -175,6 +183,7 @@ export default function PlanPanoramaListView({
   onOpenPlanDetail,
   scopeRevealTransition,
 }) {
+  const { t } = useLanguage();
   const isAllScope = scope === SCOPE_ALL;
   const isOverdueScope = scope === SCOPE_OVERDUE;
   const scopeRevealStyle = React.useMemo(() => {
@@ -195,23 +204,23 @@ export default function PlanPanoramaListView({
     };
   }, [scopeRevealTransition]);
   const emptyTitle = isOverdueScope
-    ? "没有逾期规划"
+    ? t("planning.empty.noOverdueTitle", "没有逾期规划")
     : hasAnyPlans && !isAllScope
-      ? "当前没有展开的方向"
-      : "方向会自然浮现";
+      ? t("planning.empty.noExpandedTitle", "当前没有展开的方向")
+      : t("planning.empty.noPlansTitle", "方向会自然浮现");
   const emptyHint = isOverdueScope
-    ? "没有超过结束日期的规划"
+    ? t("planning.empty.noOverdueHint", "没有超过结束日期的规划")
     : hasAnyPlans && !isAllScope
-      ? "点右上角范围按钮查看全部"
-      : "点击右下角 + 创建你的第一个目标";
+      ? t("planning.empty.noExpandedHint", "点右上角范围按钮查看全部")
+      : t("planning.empty.noPlansHint", "点击右下角 + 创建你的第一个目标");
   const hasVisibleContent = goalGroups.length > 0 || !!standaloneGroup;
   const standaloneMeta = standaloneGroup
     ? [
       standaloneGroup.projects.length > 0
-        ? `${standaloneGroup.projects.length} 个项目`
+        ? formatProjectCount(t, standaloneGroup.projects.length)
         : null,
       standaloneGroup.actions.length > 0
-        ? `${standaloneGroup.actions.length} 个行动`
+        ? formatActionCount(t, standaloneGroup.actions.length)
         : null,
     ].filter(Boolean).join(" · ")
     : "";
@@ -232,7 +241,7 @@ export default function PlanPanoramaListView({
             goal.isCurrent === false && styles.nonCurrentItem,
           ];
           const soul = getSoulAttribute(goal.color_type);
-          const soulLabel = soul.label || "标签";
+          const soulLabel = getSoulDisplayLabel(goal.color_type, soul.label || "标签", t);
           const goalHeaderContent = (
             <>
               <Text style={styles.goalTitle} numberOfLines={2}>
@@ -268,7 +277,11 @@ export default function PlanPanoramaListView({
                 <View style={styles.goalTree}>
                   {stages.map((stage, stageIndex) => {
                     const hasProjects = stage.projects.length > 0;
-                    const stageTitle = stage.title || `阶段 ${stageIndex + 1}`;
+                    const stageTitle =
+                      stage.title ||
+                      t("planning.stageFallback", "阶段 {{index}}", {
+                        index: stageIndex + 1,
+                      });
 
                     const stageFrameNode = (
                       <View
@@ -293,7 +306,7 @@ export default function PlanPanoramaListView({
 
                           {hasProjects ? (
                             <Text style={styles.stageMeta} numberOfLines={1}>
-                              {stage.projects.length} 个项目
+                              {formatProjectCount(t, stage.projects.length)}
                             </Text>
                           ) : null}
                         </View>
@@ -306,6 +319,7 @@ export default function PlanPanoramaListView({
                             styles={styles}
                             color={color}
                             onOpenPlanDetail={onOpenPlanDetail}
+                            t={t}
                             scopeRevealStyle={
                               goal.isCurrent === false || stage.isCurrent === false
                                 ? null
@@ -333,11 +347,11 @@ export default function PlanPanoramaListView({
                     >
                       <View style={styles.stageHeader}>
                         <Text style={[styles.stageLabel, { color: ac.text3 }]}>
-                          未分阶段
+                          {t("planning.ungroupedStage", "未分阶段")}
                         </Text>
 
                         <Text style={styles.stageMeta} numberOfLines={1}>
-                          {looseProjects.length} 个项目
+                          {formatProjectCount(t, looseProjects.length)}
                         </Text>
                       </View>
 
@@ -349,6 +363,7 @@ export default function PlanPanoramaListView({
                           styles={styles}
                           color={color}
                           onOpenPlanDetail={onOpenPlanDetail}
+                          t={t}
                           scopeRevealStyle={goal.isCurrent === false ? null : scopeRevealStyle}
                         />
                       ))}
@@ -375,7 +390,7 @@ export default function PlanPanoramaListView({
               <View style={styles.standaloneSection}>
                 <View style={styles.standaloneHeader}>
                   <Text style={[styles.stageLabel, { color: ac.text3 }]} numberOfLines={1}>
-                    独立项目与行动
+                    {t("planning.standaloneProjectsAndActions", "独立项目与行动")}
                   </Text>
 
                   {standaloneMeta ? (
@@ -393,6 +408,7 @@ export default function PlanPanoramaListView({
                     styles={styles}
                     color={standaloneGroup.color}
                     onOpenPlanDetail={onOpenPlanDetail}
+                    t={t}
                     scopeRevealStyle={
                       standaloneGroup.isCurrent === false ? null : scopeRevealStyle
                     }
@@ -408,6 +424,7 @@ export default function PlanPanoramaListView({
                     group={standaloneGroup}
                     styles={styles}
                     onOpenPlanDetail={onOpenPlanDetail}
+                    t={t}
                     leadingGap={standaloneGroup.projects.length > 0}
                     scopeRevealStyle={
                       standaloneGroup.isCurrent === false ? null : scopeRevealStyle

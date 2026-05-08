@@ -5,6 +5,8 @@ import {
   getOrCreateUncategorizedBoard,
   WAREHOUSE_UNCATEGORIZED_ID,
 } from "@shared/database";
+import { getCategoryDisplayLabel } from "@shared/i18n/domainLabels";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { prompt } from "@shared/services/platformDialogs";
 
@@ -34,6 +36,7 @@ export default function useHomeScreenCategoryPills({
   isMoveMode,
   setMoveTargetCatId,
 }) {
+  const { t } = useLanguage();
   const categoriesRef = useRef(homeData.categories);
   const opsRef = useRef(ops);
 
@@ -49,10 +52,10 @@ export default function useHomeScreenCategoryPills({
     () =>
       homeData.categories.map((category) => ({
         id: category.id,
-        label: category.title,
+        label: getCategoryDisplayLabel(category, t),
         color_type: category.color_type,
       })),
-    [homeData.categories],
+    [homeData.categories, t],
   );
 
   const allLeafIds = useMemo(
@@ -167,24 +170,24 @@ export default function useHomeScreenCategoryPills({
   );
 
   const handleSubPillDelete = useCallback((pillId, pillTitle) => {
-    Alert.alert("确认删除", `删除子栏「${pillTitle}」及其子栏？其中实体会进入回收站。`, [
-      { text: "取消", style: "cancel" },
+    Alert.alert(t("warehouse.detail.confirmDeleteTitle", "确认删除"), t("warehouse.detail.deleteSubColumnMessage", "删除子栏「{{name}}」及其子栏？其中实体会进入回收站。", { name: pillTitle }), [
+      { text: t("common.cancel", "取消"), style: "cancel" },
       {
-        text: "删除",
+        text: t("common.delete", "删除"),
         style: "destructive",
         onPress: () => opsRef.current.handleSubCategoryDelete(pillId),
       },
     ]);
-  }, []);
+  }, [t]);
 
   const handleSubPillAdd = useCallback((parentId) => {
     prompt(
-      "新增子栏",
-      "请输入子栏名称：",
+      t("warehouse.detail.addSubColumnTitle", "新增子栏"),
+      t("warehouse.detail.addSubColumnMessage", "请输入子栏名称："),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "确定",
+          text: t("common.confirm", "确定"),
           onPress: async (name) => {
             if (name && name.trim()) {
               opsRef.current.handleSubCategoryAdd(parentId, name.trim());
@@ -195,7 +198,7 @@ export default function useHomeScreenCategoryPills({
       "plain-text",
       "",
     );
-  }, []);
+  }, [t]);
 
   const subPillRows = useMemo(() => {
     const rows = [];
@@ -209,7 +212,7 @@ export default function useHomeScreenCategoryPills({
         level,
         pills: pillsAtLevel.map((category) => ({
           id: category.id,
-          label: category.title,
+          label: getCategoryDisplayLabel(category, t),
           color_type: category.color_type,
         })),
         selectedId: homeData.selectionPath[level],
@@ -230,7 +233,7 @@ export default function useHomeScreenCategoryPills({
     }
 
     return rows;
-  }, [homeData.pillRows, homeData.selectionPath]);
+  }, [homeData.pillRows, homeData.selectionPath, t]);
 
   const handleSubPillReorder = useCallback((orderedIds) => {
     opsRef.current.handleSubCategoryReorder(orderedIds);

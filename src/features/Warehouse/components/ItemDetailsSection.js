@@ -2,6 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import DisclosureRow from "@shared/components/ui/DisclosureRow";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
+import { useLanguage } from "@shared/i18n";
 import styles, {
   COLORS,
   ENTITY_DETAIL_SPACING,
@@ -50,6 +51,8 @@ export default function ItemDetailsSection({
   navigation,
   route,
 }) {
+  const { t } = useLanguage();
+
   return (
     <View
       style={{
@@ -60,7 +63,7 @@ export default function ItemDetailsSection({
     >
       <DisclosureRow
         onPress={toggleBasicInfo}
-        title="详细信息"
+        title={t("warehouse.detail.detailInfo", "详细信息")}
         expanded={isBasicInfoExpanded}
         chevronColor="#666"
         pressScaleTo={1}
@@ -127,7 +130,7 @@ export default function ItemDetailsSection({
             {isBasicInfoEditing && (
               <InlineCreateAction
                 onPress={handleOpenAddBlock}
-                label="添加自定义区块"
+                label={t("warehouse.detail.addCustomBlock", "添加自定义区块")}
                 icon="add-circle-outline"
                 color={COLORS.primary}
                 style={{

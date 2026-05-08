@@ -8,6 +8,7 @@ export default function ActionDurationLayer({
     displayMinutes,
     feedbackFade,
     feedbackVisible,
+    hasMedia,
     scrubX,
 }) {
     return (
@@ -25,7 +26,10 @@ export default function ActionDurationLayer({
                 displayMinutes={displayMinutes}
                 feedbackFade={feedbackFade}
                 feedbackVisible={feedbackVisible}
-                style={styles.durationScrubCardPill}
+                style={[
+                    styles.durationScrubCardPill,
+                    hasMedia && styles.durationScrubCardPillWithMedia,
+                ]}
             />
         </>
     );

@@ -1,6 +1,7 @@
 import * as FileSystem from "expo-file-system/legacy";
 
 import { generateId } from "./idGen";
+import { resolveReadableDocumentFileUri } from "./documentFileUris";
 
 const DEFAULT_EXTENSION = "jpg";
 
@@ -20,14 +21,16 @@ export const persistImageUri = async (uri, prefix = "img") => {
     throw new Error("FileSystem documentDirectory unavailable");
   }
 
-  if (uri.startsWith(documentDirectory)) {
-    return uri;
+  const readableUri = await resolveReadableDocumentFileUri(uri);
+
+  if (readableUri.startsWith(documentDirectory)) {
+    return readableUri;
   }
 
-  const extension = getFileExtension(uri);
+  const extension = getFileExtension(readableUri);
   const persistedUri = `${documentDirectory}${prefix}_${generateId()}.${extension}`;
 
-  await FileSystem.copyAsync({ from: uri, to: persistedUri });
+  await FileSystem.copyAsync({ from: readableUri, to: persistedUri });
 
   const fileInfo = await FileSystem.getInfoAsync(persistedUri);
   if (!fileInfo.exists) {

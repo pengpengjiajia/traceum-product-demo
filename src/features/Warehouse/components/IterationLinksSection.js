@@ -3,13 +3,19 @@ import { View, Text } from "react-native";
 import { Image } from 'expo-image';
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from '@shared/components/ui/Bounceable';
+import { useLanguage } from "@shared/i18n";
 
 /**
  * IterationLinksSection
  * 显示实体的旧物 / 接替关联卡片，点击可跳转到对应实体详情。
  */
 export default function IterationLinksSection({ iterationLinks, navigation, route }) {
+    const { t } = useLanguage();
+
     if (!iterationLinks.predecessor && !iterationLinks.successor) return null;
+
+    const oldItemLabel = t("warehouse.detail.oldItem", "旧物");
+    const successorLabel = t("warehouse.detail.successor", "接替");
 
     return (
         <View style={{ paddingHorizontal: 20, marginBottom: 10 }}>
@@ -19,7 +25,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.predecessor,
-                            categoryTitle: "旧物",
+                            categoryTitle: oldItemLabel,
                             onSave: route.params?.onSave,
                             onDelete: route.params?.onDelete,
                         });
@@ -45,7 +51,9 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                             </View>
                         )}
                         <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>旧物</Text>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>
+                                {oldItemLabel}
+                            </Text>
                             <Text style={{ fontSize: 15, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
                                 {iterationLinks.predecessor.title}
                             </Text>
@@ -61,7 +69,7 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                     onPress={() => {
                         navigation.push("AddItem", {
                             item: iterationLinks.successor,
-                            categoryTitle: "接替",
+                            categoryTitle: successorLabel,
                             onSave: route.params?.onSave,
                             onDelete: route.params?.onDelete,
                         });
@@ -87,7 +95,9 @@ export default function IterationLinksSection({ iterationLinks, navigation, rout
                             </View>
                         )}
                         <View style={{ flex: 1 }}>
-                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>接替</Text>
+                            <Text style={{ fontSize: 11, color: '#8E8E93', marginBottom: 2 }}>
+                                {successorLabel}
+                            </Text>
                             <Text style={{ fontSize: 15, fontWeight: '600', color: '#1C1C1E' }} numberOfLines={1}>
                                 {iterationLinks.successor.title}
                             </Text>

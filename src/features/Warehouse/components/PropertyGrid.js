@@ -3,8 +3,10 @@ import { Alert, StyleSheet, View, Text, TextInput } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
 import { FONT } from "@shared/theme";
+import { getWarehouseDetailLabel } from "../utils/displayLabels";
 
 const COLORS = {
   primaryText: "#1C1C1E",
@@ -55,6 +57,7 @@ export default function PropertyGrid({
   onStructureChange,
   onValueChange,
 }) {
+  const { t } = useLanguage();
   const genId = () =>
     "prop_" + Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
 
@@ -62,11 +65,23 @@ export default function PropertyGrid({
     const nextLabel = normalizeLabel(label, type);
     if (!nextLabel) return;
     if (isLifecycleLabel(nextLabel, type)) {
-      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动添加。");
+      Alert.alert(
+        t("warehouse.detail.systemFieldTitle", "系统字段"),
+        t(
+          "warehouse.detail.lifecycleFieldReadonly",
+          "开始落灰和告别日期由实体状态自动生成，不能手动添加。",
+        ),
+      );
       return;
     }
     if (type === "text" && isReservedDataLabel(nextLabel)) {
-      Alert.alert("固定字段", "日期和价格请通过对应的数据项添加，不能作为自定义名称。");
+      Alert.alert(
+        t("warehouse.detail.fixedFieldTitle", "固定字段"),
+        t(
+          "warehouse.detail.reservedDataName",
+          "日期和价格请通过对应的数据项添加，不能作为自定义名称。",
+        ),
+      );
       return;
     }
     if (type === "date" && basicProperties.some(isCoreDateProperty)) {
@@ -101,20 +116,20 @@ export default function PropertyGrid({
       subtitle,
       showInput: true,
       options: [],
-      inputPlaceholder: "请输入名称",
-      inputSubmitLabel: "添加",
+      inputPlaceholder: t("warehouse.detail.enterName", "请输入名称"),
+      inputSubmitLabel: t("warehouse.detail.addTag", "添加"),
       onInputSubmit: (label) => addProperty(label, type, insertAfterDate),
     });
   };
 
   const handleAddProperty = () => {
     openPicker({
-      title: "添加数据项",
-      subtitle: "请选择数据项的类型",
+      title: t("warehouse.detail.addDataItem", "添加数据项"),
+      subtitle: t("warehouse.detail.chooseDataItemType", "请选择数据项的类型"),
       showInput: false,
       options: [
         {
-          label: "日期",
+          label: t("warehouse.detail.date", "日期"),
           onPress: () => {
             if (basicProperties.some(isCoreDateProperty)) {
               return;
@@ -124,7 +139,7 @@ export default function PropertyGrid({
           },
         },
         {
-          label: "价格",
+          label: t("warehouse.detail.price", "价格"),
           onPress: () => {
             const hasPriceProp = basicProperties.some((prop) => prop.type === "price");
             if (hasPriceProp) {
@@ -135,11 +150,11 @@ export default function PropertyGrid({
           },
         },
         {
-          label: "自定义",
+          label: t("warehouse.detail.custom", "自定义"),
           onPress: () =>
             openNamePrompt({
-              title: "添加自定义项",
-              subtitle: "如：品牌、材质、尺码、容量",
+              title: t("warehouse.detail.addCustomItem", "添加自定义项"),
+              subtitle: t("warehouse.detail.customItemExamples", "如：品牌、材质、尺码、容量"),
               type: "text",
             }),
         },
@@ -157,17 +172,35 @@ export default function PropertyGrid({
       return;
     }
     if (isLifecycleLabel(currentProp?.label, currentType)) {
-      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动重命名。");
+      Alert.alert(
+        t("warehouse.detail.systemFieldTitle", "系统字段"),
+        t(
+          "warehouse.detail.lifecycleFieldRenameReadonly",
+          "开始落灰和告别日期由实体状态自动生成，不能手动重命名。",
+        ),
+      );
       return;
     }
     const nextLabel = normalizeLabel(label, currentType);
     if (!nextLabel) return;
     if (isLifecycleLabel(nextLabel, currentType)) {
-      Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动命名。");
+      Alert.alert(
+        t("warehouse.detail.systemFieldTitle", "系统字段"),
+        t(
+          "warehouse.detail.lifecycleFieldNameReadonly",
+          "开始落灰和告别日期由实体状态自动生成，不能手动命名。",
+        ),
+      );
       return;
     }
     if (currentType === "text" && isReservedDataLabel(nextLabel)) {
-      Alert.alert("固定字段", "日期和价格请通过对应的数据项添加，不能作为自定义名称。");
+      Alert.alert(
+        t("warehouse.detail.fixedFieldTitle", "固定字段"),
+        t(
+          "warehouse.detail.reservedDataName",
+          "日期和价格请通过对应的数据项添加，不能作为自定义名称。",
+        ),
+      );
       return;
     }
     const nextProperties = basicProperties.map((prop, propIndex) =>
@@ -222,7 +255,7 @@ export default function PropertyGrid({
               hasValue ? styles.valueFilled : styles.valueEmpty,
             ]}
           >
-            {hasValue ? prop.value.replace(/-/g, ".") : "选择日期"}
+            {hasValue ? prop.value.replace(/-/g, ".") : t("warehouse.detail.selectDate", "选择日期")}
           </Text>
         </Bounceable>
       );
@@ -312,15 +345,21 @@ export default function PropertyGrid({
                   return;
                 }
                 if (isLifecycleLabel(prop.label, prop.type || "text")) {
-                  Alert.alert("系统字段", "开始落灰和告别日期由实体状态自动生成，不能手动重命名。");
+                  Alert.alert(
+                    t("warehouse.detail.systemFieldTitle", "系统字段"),
+                    t(
+                      "warehouse.detail.lifecycleFieldRenameReadonly",
+                      "开始落灰和告别日期由实体状态自动生成，不能手动重命名。",
+                    ),
+                  );
                   return;
                 }
                 prompt(
-                  "重命名信息",
-                  "请输入新的信息名称（如品牌、尺码等）",
+                  t("warehouse.detail.renameInfo", "重命名信息"),
+                  t("warehouse.detail.renameInfoMessage", "请输入新的信息名称（如品牌、尺码等）"),
                   [
-                    { text: "取消", style: "cancel" },
-                    { text: "确认", onPress: (newLabel) => renameProperty(index, newLabel) },
+                    { text: t("common.cancel", "取消"), style: "cancel" },
+                    { text: t("common.confirm", "确定"), onPress: (newLabel) => renameProperty(index, newLabel) },
                   ],
                   "plain-text",
                   prop.label,
@@ -328,7 +367,7 @@ export default function PropertyGrid({
               }}
             >
               <Text style={styles.labelText} numberOfLines={1}>
-                {prop.label}
+                {getWarehouseDetailLabel(prop.label, t)}
               </Text>
             </Bounceable>
 
@@ -352,7 +391,7 @@ export default function PropertyGrid({
         <View style={[styles.propertyGridItem, styles.editPropertyGridItem]}>
           <InlineCreateAction
             onPress={handleAddProperty}
-            label="添加数据项"
+            label={t("warehouse.detail.addDataItem", "添加数据项")}
             icon="add-circle-outline"
             color={COLORS.secondaryText}
             style={styles.addPropertyAction}

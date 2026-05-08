@@ -213,9 +213,15 @@ export default function SchedulePlanDetailScreen({ route, navigation }) {
 
   const handleCreateHabit = useCallback(
     async (...args) => {
-      await handleCreateHabitSubmit(...args, {
-        sourceThoughtId: createDraft?.sourceThoughtId || null,
-        images: normalizeDraftImages(createDraft?.images),
+      const maybeCreateOptions = args.length > 12 ? args[12] || null : null;
+      const createArgs = args.slice(0, 12);
+      const optionImages = maybeCreateOptions && "images" in maybeCreateOptions
+        ? maybeCreateOptions.images
+        : createDraft?.images;
+      await handleCreateHabitSubmit(...createArgs, {
+        ...maybeCreateOptions,
+        sourceThoughtId: maybeCreateOptions?.sourceThoughtId || createDraft?.sourceThoughtId || null,
+        images: normalizeDraftImages(optionImages),
       });
       await loadPlans();
     },

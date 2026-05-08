@@ -8,6 +8,7 @@ import {
   WAREHOUSE_UNCATEGORIZED_ID,
 } from "@shared/database";
 import useSelectionMoveTarget from "@shared/hooks/useSelectionMoveTarget";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { prompt } from "@shared/services/platformDialogs";
 
 export default function useWarehouseBulkActions({
@@ -15,6 +16,7 @@ export default function useWarehouseBulkActions({
   ops,
   searchVisible,
 }) {
+  const { t } = useLanguage();
   const [isEditing, setIsEditing] = useState(false);
   const [selectedItemIds, setSelectedItemIds] = useState(new Set());
   const [isMoveMode, setIsMoveMode] = useState(false);
@@ -173,22 +175,30 @@ export default function useWarehouseBulkActions({
       return;
     }
     if (nonStackSelectedItems.length < 2) {
-      Alert.alert("提示", "需要至少 2 个非堆叠实体才能组合");
+      Alert.alert(
+        t("common.notice", "提示"),
+        t("warehouse.detail.atLeastTwoEntitiesForStack", "需要至少 2 个非堆叠实体才能组合"),
+      );
       return;
     }
 
+    const excludedCount = selectedIds.length - nonStackSelectedItems.length;
     prompt(
-      "组合为堆叠",
-      `将 ${nonStackSelectedItems.length} 个实体组合为一个堆叠` +
-        (nonStackSelectedItems.length < selectedIds.length
-          ? `（已排除 ${selectedIds.length - nonStackSelectedItems.length} 个堆叠）`
+      t("warehouse.detail.stackSelectedTitle", "组合为堆叠"),
+      t("warehouse.detail.stackSelectedMessage", "将 {{count}} 个实体组合为一个堆叠", {
+        count: nonStackSelectedItems.length,
+      }) +
+        (excludedCount > 0
+          ? t("warehouse.detail.stackSelectedExcluded", "（已排除 {{count}} 个堆叠）", {
+              count: excludedCount,
+            })
           : ""),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "组合",
+          text: t("common.stack", "组合"),
           onPress: async (title) => {
-            const stackTitle = (title && title.trim()) || "新堆叠";
+            const stackTitle = (title && title.trim()) || t("warehouse.detail.newStack", "新堆叠");
             const catId =
               homeData.selectionPath.length > 0
                 ? homeData.selectionPath[homeData.selectionPath.length - 1]
@@ -211,9 +221,9 @@ export default function useWarehouseBulkActions({
         },
       ],
       "plain-text",
-      "新堆叠",
+      t("warehouse.detail.newStack", "新堆叠"),
     );
-  }, [homeData, isMoveMode, nonStackSelectedItems, selectedIds.length]);
+  }, [homeData, isMoveMode, nonStackSelectedItems, selectedIds.length, t]);
 
   const handleDeleteSelected = useCallback(() => {
     if (selectedIds.length === 0 || isMoveMode) {
@@ -221,12 +231,14 @@ export default function useWarehouseBulkActions({
     }
 
     Alert.alert(
-      "删除确认",
-      `确定删除选中的 ${selectedIds.length} 个实体？它们会进入回收站。`,
+      t("warehouse.detail.deleteSelectedTitle", "删除确认"),
+      t("warehouse.detail.deleteSelectedMessage", "确定删除选中的 {{count}} 个实体？它们会进入回收站。", {
+        count: selectedIds.length,
+      }),
       [
-        { text: "取消", style: "cancel" },
+        { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: "删除",
+          text: t("common.delete", "删除"),
           style: "destructive",
           onPress: async () => {
             for (const id of selectedIds) {
@@ -237,7 +249,7 @@ export default function useWarehouseBulkActions({
         },
       ],
     );
-  }, [isMoveMode, ops, selectedIds]);
+  }, [isMoveMode, ops, selectedIds, t]);
 
   return {
     isEditing,

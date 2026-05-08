@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, Switch } from "react-native";
 import Bounceable from '@shared/components/ui/Bounceable';
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const COLORS = {
     secondaryText: '#8E8E93',
@@ -18,6 +19,8 @@ export default function CoolingOffSection({
     setCoolingOffDate,
     handleSetCoolingOff,
 }) {
+    const { t } = useLanguage();
+
     return (
         <View style={{ marginTop: 20 }}>
             <View style={{
@@ -26,7 +29,9 @@ export default function CoolingOffSection({
                 alignItems: "center",
                 marginBottom: 10,
             }}>
-                <Text style={{ fontSize: 15, color: '#333', fontWeight: '500' }}>开启冷静期?</Text>
+                <Text style={{ fontSize: 15, color: '#333', fontWeight: '500' }}>
+                    {t("warehouse.detail.enableCoolingOff", "开启冷静期?")}
+                </Text>
                 <Switch
                     value={isCoolingOffEnabled}
                     onValueChange={(val) => {
@@ -64,14 +69,18 @@ export default function CoolingOffSection({
                                     color: isSelected ? '#FFF' : '#333',
                                     fontWeight: isSelected ? '600' : '400',
                                 }}>
-                                    {days}天
+                                    {t("warehouse.detail.coolingOffDays", "{{days}}天", { days })}
                                 </Text>
                             </Bounceable>
                         );
                     })}
                     <View style={{ width: "100%", marginTop: 5 }}>
                         <Text style={{ color: COLORS.secondaryText }}>
-                            将在 {coolingOffDate} 解锁购买提醒
+                            {t(
+                                "warehouse.detail.coolingOffUnlockMessage",
+                                "将在 {{date}} 解锁购买提醒",
+                                { date: coolingOffDate },
+                            )}
                         </Text>
                     </View>
                 </View>

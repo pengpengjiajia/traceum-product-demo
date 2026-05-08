@@ -13,6 +13,7 @@ import { View } from 'react-native';
 import useActionDurationScrub from '../hooks/useActionDurationScrub';
 import styles from './DaseinView.styles';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
+import { useLanguage } from '@shared/i18n';
 import { buildActionRowDisplayModel } from './tidal-flow/actionDisplayModel';
 import ActionTimeAnchor, { ActionTimeLabelStack } from './tidal-flow/ActionTimeAnchor';
 import ActionCardBody from './tidal-flow/ActionCardBody';
@@ -33,11 +34,13 @@ export const ActionRow = React.memo(({
     isCurrent = false,
     linkedThoughts = [],
 }) => {
+    const { t } = useLanguage();
     const display = useMemo(
-        () => buildActionRowDisplayModel(action, linkedThoughts),
-        [action, linkedThoughts],
+        () => buildActionRowDisplayModel(action, linkedThoughts, t),
+        [action, linkedThoughts, t],
     );
     const { checked, color } = display;
+    const hasPreviewImages = Array.isArray(display.imageUris) && display.imageUris.length > 0;
     const shouldShowTimeAnchor = showTimeAnchor && display.hasTimeAnchor;
     const ac = useAdaptiveColors('schedule');
 
@@ -90,6 +93,7 @@ export const ActionRow = React.memo(({
                                 displayMinutes={displayMinutes}
                                 feedbackFade={commitFeedbackFade}
                                 feedbackVisible={commitFeedbackVisible}
+                                hasMedia={hasPreviewImages}
                                 scrubX={scrubX}
                             />
                             <ActionCardBody

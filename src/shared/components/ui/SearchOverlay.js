@@ -31,6 +31,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Bounceable from './Bounceable';
 import { searchOverlaySearchBarPaddingTop } from "@shared/platform/platformCapabilities";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const DEFAULT_SEARCH_DEBOUNCE_MS = 120;
 
@@ -42,7 +43,7 @@ const SearchOverlay = ({
     searchFn,
     searchDebounceMs = DEFAULT_SEARCH_DEBOUNCE_MS,
     renderItem,
-    placeholder = "搜索...",
+    placeholder,
     keyExtractor = (item) => item.id,
     numColumns,
     columnWrapperStyle,
@@ -55,6 +56,8 @@ const SearchOverlay = ({
     const inputRef = useRef(null);
     const requestSeqRef = useRef(0);
     const insets = useSafeAreaInsets();
+    const { t } = useLanguage();
+    const resolvedPlaceholder = placeholder ?? t("common.searchPlaceholder", "搜索...");
     const searchBarTopPadding = insets.top + searchOverlaySearchBarPaddingTop;
 
     // 每次打开时清空搜索词并聚焦
@@ -166,7 +169,7 @@ const SearchOverlay = ({
                             style={styles.input}
                             value={query}
                             onChangeText={setQuery}
-                            placeholder={placeholder}
+                            placeholder={resolvedPlaceholder}
                             placeholderTextColor="#C7C7CC"
                             returnKeyType="search"
                             onSubmitEditing={() => Keyboard.dismiss()}
@@ -175,7 +178,7 @@ const SearchOverlay = ({
                         />
                     </View>
                     <Bounceable onPress={handleClose} style={styles.cancelBtn}>
-                        <Text style={styles.cancelText}>取消</Text>
+                        <Text style={styles.cancelText}>{t("common.cancel", "取消")}</Text>
                     </Bounceable>
                 </View>
 
@@ -203,7 +206,9 @@ const SearchOverlay = ({
                             ListEmptyComponent={
                                 query.trim() !== "" && !isSearching ? (
                                     <View style={styles.emptyPrompt}>
-                                        <Text style={styles.emptyPromptText}>没有找到匹配的内容</Text>
+                                        <Text style={styles.emptyPromptText}>
+                                            {t("common.noSearchResults", "没有找到匹配的内容")}
+                                        </Text>
                                     </View>
                                 ) : null
                             }

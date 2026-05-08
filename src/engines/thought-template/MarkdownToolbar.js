@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { GROUPS, HEADING_LEVELS } from "./toolbarConfig";
 import useSpeechToText from "./useSpeechToText";
@@ -57,6 +58,7 @@ const MarkdownToolbar = ({
   resetSignal = 0,
   onDismissKeyboard = null,
 }) => {
+  const { t } = useLanguage();
   const [showHeadingPicker, setShowHeadingPicker] = useState(false);
   const headingBtnRef = useRef(null);
   const toolbarScrollRef = useRef(null);
@@ -239,8 +241,12 @@ const MarkdownToolbar = ({
       const cancelButtonIndex = 2;
       showActionSheetWithOptions(
         {
-          title: "插入图片",
-          options: ["文中插入", "底部插入", "取消"],
+          title: t("thoughts.editor.insertImage", "插入图片"),
+          options: [
+            t("thoughts.editor.insertInlineImage", "文中插入"),
+            t("thoughts.editor.insertBottomImage", "底部插入"),
+            t("common.cancel", "取消"),
+          ],
           cancelButtonIndex,
         },
         (buttonIndex) => {
@@ -264,7 +270,7 @@ const MarkdownToolbar = ({
     if (hasBottomImagePicker) {
       onPickBottomImage(currentSelection);
     }
-  }, [onPickBottomImage, onPickImage]);
+  }, [onPickBottomImage, onPickImage, t]);
 
   // ── 渲染按钮 ──
   const renderButton = useCallback(
@@ -300,7 +306,7 @@ const MarkdownToolbar = ({
                 contentContainerStyle={s.sttTextContent}
               >
                 <Text style={s.sttText} numberOfLines={1}>
-                  {displayText || "正在聆听…"}
+                  {displayText || t("thoughts.editor.listening", "正在聆听…")}
                 </Text>
               </ScrollView>
               {/* 确认 ✓ */}
@@ -340,7 +346,7 @@ const MarkdownToolbar = ({
                     {level.label}
                   </Text>
                   <Text style={{ fontSize: 10, color: "#8E8E93", marginTop: 1 }}>
-                    {level.sublabel}
+                    {t(level.sublabelKey, level.sublabel)}
                   </Text>
                 </Bounceable>
               ))}

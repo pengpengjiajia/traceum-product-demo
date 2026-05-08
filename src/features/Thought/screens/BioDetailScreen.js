@@ -12,6 +12,7 @@ import useBioEditor from "@engines/thought-template/useBioEditor";
 import BioDetailBody from "../components/bio-detail/BioDetailBody";
 import BioDetailModals from "../components/bio-detail/BioDetailModals";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
+import { useLanguage } from "@shared/i18n";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { screenKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
@@ -97,6 +98,7 @@ function removeInlineImageFromContent(text, previewImage) {
 }
 
 export default function BioDetailScreen({ route, navigation }) {
+  const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const topBarVisibility = useRef(new Animated.Value(1)).current;
   const topBarVisibleRef = useRef(true);
@@ -217,37 +219,39 @@ export default function BioDetailScreen({ route, navigation }) {
       [
         {
           id: MORE_ACTION_IDS.date,
-          label: "日期",
+          label: t("thoughts.editor.dateAction", "日期"),
           onPress: handleChangeDate,
         },
         bioItem?.id
           ? {
               id: MORE_ACTION_IDS.iterate,
-              label: "迭代",
+              label: t("thoughts.editor.iterate", "迭代"),
               onPress: handleIterate,
             }
           : null,
         bioItem?.id
           ? {
               id: MORE_ACTION_IDS.plant,
-              label: "建立规划",
+              label: t("thoughts.editor.plantMenuTitle", "建立规划"),
               onPress: handleOpenPlantMenu,
             }
           : null,
         {
           id: MORE_ACTION_IDS.tag,
-          label: thoughtTagLabel ? "设置标签" : "添加标签",
+          label: thoughtTagLabel
+            ? t("thoughts.editor.setTag", "设置标签")
+            : t("thoughts.editor.addTag", "添加标签"),
           onPress: () => setShowColorPicker(true),
         },
         {
           id: MORE_ACTION_IDS.graph,
-          label: "查看关系图谱",
+          label: t("thoughts.editor.viewGraph", "查看关系图谱"),
           onPress: handleOpenMiniGraph,
         },
         bioItem?.id
           ? {
               id: MORE_ACTION_IDS.delete,
-              label: "删除当前想法",
+              label: t("thoughts.editor.deleteCurrentThought", "删除当前想法"),
               onPress: handleDelete,
               destructive: true,
             }
@@ -261,6 +265,7 @@ export default function BioDetailScreen({ route, navigation }) {
       handleOpenPlantMenu,
       handleOpenMiniGraph,
       setShowColorPicker,
+      t,
       thoughtTagLabel,
     ],
   );
@@ -282,7 +287,10 @@ export default function BioDetailScreen({ route, navigation }) {
 
     showActionSheetWithOptions(
       {
-        options: [...effectiveMoreActions.map((action) => action.label), "取消"],
+        options: [
+          ...effectiveMoreActions.map((action) => action.label),
+          t("common.cancel", "取消"),
+        ],
         cancelButtonIndex,
         destructiveButtonIndex:
           destructiveButtonIndex >= 0 ? destructiveButtonIndex : undefined,
@@ -292,7 +300,7 @@ export default function BioDetailScreen({ route, navigation }) {
         effectiveMoreActions[buttonIndex]?.onPress?.();
       },
     );
-  }, [effectiveMoreActions]);
+  }, [effectiveMoreActions, t]);
 
   const handleMiniGraphNodePress = useCallback((node) => {
     if (!node?.id) return;
@@ -334,7 +342,7 @@ export default function BioDetailScreen({ route, navigation }) {
           if (!fullItem) return;
           navigation.navigate("AddItem", {
             item: fullItem,
-            categoryTitle: "实体详情",
+            categoryTitle: t("warehouse.detail.entityDetail", "实体详情"),
             onSave: async (updatedItem) => {
               await updateItemDB(updatedItem);
               return updatedItem.id;
@@ -405,7 +413,7 @@ export default function BioDetailScreen({ route, navigation }) {
     }
 
     console.warn("[MiniGraphNodePress] unsupported graph node type:", nodeType);
-  }, [navigation, setIsMiniGraphVisible]);
+  }, [navigation, setIsMiniGraphVisible, t]);
 
   const handleDeletePreviewImage = useCallback(() => {
     if (readOnly) return;
@@ -462,22 +470,26 @@ export default function BioDetailScreen({ route, navigation }) {
 
       dismissEditorKeyboardForModal();
       setTimeout(() => {
-        Alert.alert("删除图片", "确定删除这张图片？", [
-          { text: "取消", style: "cancel" },
-          {
-            text: "删除",
-            style: "destructive",
-            onPress: () => {
-              const nextContent = removeInlineImageFromContent(content, inlineImage);
-              if (nextContent !== content) {
-                handleTextChange(nextContent);
-              }
+        Alert.alert(
+          t("thoughts.editor.deleteImageTitle", "删除图片"),
+          t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
+          [
+            { text: t("common.cancel", "取消"), style: "cancel" },
+            {
+              text: t("common.delete", "删除"),
+              style: "destructive",
+              onPress: () => {
+                const nextContent = removeInlineImageFromContent(content, inlineImage);
+                if (nextContent !== content) {
+                  handleTextChange(nextContent);
+                }
+              },
             },
-          },
-        ]);
+          ],
+        );
       }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
-    [content, dismissEditorKeyboardForModal, handleTextChange, readOnly],
+    [content, dismissEditorKeyboardForModal, handleTextChange, readOnly, t],
   );
 
   const handleRequestDeleteBottomImage = useCallback(
@@ -493,17 +505,21 @@ export default function BioDetailScreen({ route, navigation }) {
 
       dismissEditorKeyboardForModal();
       setTimeout(() => {
-        Alert.alert("删除图片", "确定删除这张图片？", [
-          { text: "取消", style: "cancel" },
-          {
-            text: "删除",
-            style: "destructive",
-            onPress: () => removeImage(indexToRemove),
-          },
-        ]);
+        Alert.alert(
+          t("thoughts.editor.deleteImageTitle", "删除图片"),
+          t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
+          [
+            { text: t("common.cancel", "取消"), style: "cancel" },
+            {
+              text: t("common.delete", "删除"),
+              style: "destructive",
+              onPress: () => removeImage(indexToRemove),
+            },
+          ],
+        );
       }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
-    [dismissEditorKeyboardForModal, images, readOnly, removeImage],
+    [dismissEditorKeyboardForModal, images, readOnly, removeImage, t],
   );
 
   const animateTopBar = useCallback(

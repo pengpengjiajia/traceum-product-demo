@@ -6,6 +6,7 @@ import GlassEditBar, {
   EDIT_BAR_BTN as GLASS_BTN,
   EDIT_BAR_TEXT as GLASS_TEXT,
 } from "@shared/components/ui/GlassEditBar";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const EDIT_BAR_BTN = GLASS_BTN;
 const EDIT_BAR_TEXT = GLASS_TEXT;
@@ -25,6 +26,7 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
   onCreateStack,
   onDelete,
 }) {
+  const { t } = useLanguage();
   const pinColor = canTogglePin ? ACTIVE_COLOR : DISABLED_COLOR;
   const moveColor = canMove ? ACTIVE_COLOR : DISABLED_COLOR;
   const stackColor = canCreateStack ? ACTIVE_COLOR : DISABLED_COLOR;
@@ -44,7 +46,7 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
           color={pinColor}
         />
         <Text style={[EDIT_BAR_TEXT, { color: pinColor }]}>
-          {allPinned ? "取消" : "置顶"}
+          {allPinned ? t("common.unpin", "取消") : t("common.pin", "置顶")}
         </Text>
       </Bounceable>
 
@@ -60,7 +62,7 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
           color={moveColor}
         />
         <Text style={[EDIT_BAR_TEXT, { color: moveColor }]}>
-          {isMoveMode ? "确定" : "移动"}
+          {isMoveMode ? t("common.confirm", "确定") : t("common.move", "移动")}
         </Text>
       </Bounceable>
 
@@ -71,7 +73,7 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
         contentStyle={EDIT_BAR_BTN}
       >
         <Ionicons name="layers-outline" size={22} color={stackColor} />
-        <Text style={[EDIT_BAR_TEXT, { color: stackColor }]}>组合</Text>
+        <Text style={[EDIT_BAR_TEXT, { color: stackColor }]}>{t("common.stack", "组合")}</Text>
       </Bounceable>
 
       <Bounceable
@@ -81,7 +83,7 @@ const WarehouseSelectionEditBar = React.memo(function WarehouseSelectionEditBar(
         contentStyle={EDIT_BAR_BTN}
       >
         <Ionicons name="trash-outline" size={22} color={deleteColor} />
-        <Text style={[EDIT_BAR_TEXT, { color: deleteColor }]}>删除</Text>
+        <Text style={[EDIT_BAR_TEXT, { color: deleteColor }]}>{t("common.delete", "删除")}</Text>
       </Bounceable>
     </GlassEditBar>
   );

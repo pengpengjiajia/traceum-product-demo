@@ -103,6 +103,8 @@ shared/database/
 
 每种实体通过 `safeSelect()` 安全查询 `created_at`。
 每个节点包含字段：`id`(字符串)、`title`、`type`、`created_at`(可能 null)、`connectionCount`(连接数)、`ended_at` (生命终点，可选)。
+全屏关系图谱只渲染“可关系化的内容节点”：具体实体 `item`、具体想法/日记 `thought`、长期目标 `goal`、项目 `project`、行动 `habit`。结构容器节点不得进入图谱：阶段 `stage`、仓库/想法分类 `category`、想法堆/白板/首页胶囊标题 `pile/board` 只能作为组织结构或折叠关系来源，不能成为可见节点、可点击节点、时间轴节点或连接数节点。
+结构容器不入图谱，也不按隐藏容器聚类牵引当前全屏布局。实体环和想法环优先保持全圆方向均匀的自然环带分布；真实关系边、生命周期过滤和用户拖动始终优先。
 
 > ✨ **时间维度与旧物/接替切换（Point-in-Time Snapshot）**：
 > 关系图谱不仅是空间拓扑，更是 4D 时间投影。实体发生**告别**后称为「旧物」；新实体只表达为「接替」，禁止再用「继任」作为用户可见命名。
@@ -114,17 +116,16 @@ shared/database/
 > ⚠️ **时间过滤不在 DB 层完成**：GraphOverlay 通过 `useMemo` 在 JS 内存中按 `rangeStart/rangeEnd`、`created_at`、`ended_at` 和 `link.created_at` 实时过滤节点/链接（零延迟，支持拖拽时流畅更新）。
 > `getGraphTimeRange` 的左端必须来自第一个**有效图谱节点**时间，禁止被 `0`、1970 epoch、秒/毫秒混用或系统种子分类污染；`links.created_at` 和旧物「告别日期」只参与事件范围和右端最新时间。默认图谱的 `rangeEnd=maxTime` 代表最新有效图谱时间，而不是墙钟当前时间。
 
-#### `getGraphData` 聚合 6 类边
+#### `getGraphData` 聚合可见关系边
 
 | 来源 | 描述 |
 |------|------|
 | A: links 表 | @提及/手动/系统链接 |
-| B: plans.parent_id | 目标→行动层级 |
-| B2: stages.plan_id | 目标→阶段 |
-| B3: plans.stage_id | 阶段→项目 |
+| B: plans.parent_id | 目标→项目/行动层级 |
+| B2: stages.plan_id + plans.stage_id | 阶段只参与折叠：`goal -> stage -> project` 在图谱层折叠为 `goal -> project`，不显示 stage 节点 |
 | C: habit_items | 习惯→实体关联 |
-| D: categories.parent_id | 分类层级 |
-| E: items.category_id | 实体→分类归属 |
+| D: items.parent_id | 实体→实体层级 |
+| E: category/pile/board parent | 当前不生成可见边；结构容器只作为组织来源，不参与全屏图谱聚类牵引 |
 
 每个节点附带 `connectionCount` 字段供连接状态兼容和辅助判断；节点半径、透明度和明暗不得由连接数量驱动。
 每条边在 JS 图谱数据中附带 `link_origin`（DB links 来源才有）、`relation_kind`、`weight`、`created_at` 元数据；当前 UI 不按这些字段改变颜色或线型，先用于语义保真和后续布局/过滤扩展。
@@ -134,13 +135,13 @@ shared/database/
 
 逐表单独查询有效 `created_at` 列表，每张表独立 try-catch（缺 `created_at` 列的表自动跳过）。
 时间戳必须先通过 `normalizeGraphTimestamp` 清洗：`NULL`、空值、`<=0`、1970 epoch、早于 2000-01-01 的占位值均视为无效；秒级时间戳必须转换为毫秒。
-`minTime` 必须取第一个有效节点时间（thought/item/plan/stage/category），不得直接使用 SQL `MIN(created_at)`；若没有任何有效节点时间，才允许回退到事件时间（links/告别日期）。
+`minTime` 必须取第一个有效可见节点时间（thought/item/goal/project/habit），不得直接使用 SQL `MIN(created_at)`，也不得被 stage/category/pile 等结构容器污染；若没有任何有效节点时间，才允许回退到事件时间（links/告别日期）。
 `maxTime` 取最新有效图谱时间（节点、关系、告别日期），不得强行拉到 `Date.now()`，避免时间轴右端超出真实图谱。
 无有效数据时返回 `{ minTime: 一年前, maxTime: 当前 }`。
 
 #### `getNodeWithConnections` — BFS 展开
 
-从单节点出发 BFS 遍历整个连通分量，聚合同样 6 类边。
+从单节点出发 BFS 遍历整个连通分量，聚合同样的可见关系边。
 返回子图 `{ nodes, links }`，每个节点标注 `isCenter: true/false`。
 
 ## 可视化组件
@@ -149,15 +150,18 @@ shared/database/
 
 基于 **WebView + HTML5 Canvas** 的 D3 力导向图：
 - d3-force 精简版内嵌（离线可用）
-- 同心环布局：规划（goal/project/habit/stage）是中心核心；想法（thought/diary）是第一环；实体/分类（item/category）统一在实体环，未分类实体也归入实体环，不再放到更外层。内层可按连通分量聚拢，外层实体/分类环必须做全环均匀化，并通过软角度牵引保持分散，禁止硬锁坐标或堆在一段弧上
-- 初始布局必须做防纠缠：连通分量扇区权重要考虑最大环内密度；规划核心同环节点优先按 `plan_parent/stage_parent/stage_project/auto_goal_project` 层级顺序排布，并使用更大的核心角距、更弱的父子角度吸附和软角度牵引，避免 goal/stage/project 在力模拟后重新挤成一团或穿插；核心层级顺序不得被布局缓存覆盖；跨环节点必须先按已放置邻居的角度排序并轻牵引，外层实体/分类环均匀化时必须保留原始锚点方向，外环确定后想法环还要反向参考外层连接点做二次轻锚定，避免同一组关系被排到相反方向造成直线交叉；同一节点连向多个同环目标时必须做稳定 fan-out；外层实体/分类环要在 fan-out 后按 ring 全环均匀分布；每个环内要保留最小角距，避免多条线无必要地压成一条。所有关系线统一使用直线，减少交叉只能通过初始节点分布、角度排序、扇区分配和力模拟处理，禁止为了掩盖布局问题改成曲线。
-- 时间切片刷新会缓存节点角度和相机状态：节点随时间轴消失后再出现，应回到原扇区方向，拖动时间轴不得重置缩放/平移
-- 布局缓存只能作为方向偏好，不能覆盖防纠缠结果；如果缓存角度造成节点/线明显重叠，新的扇区密度、fan-out 和最小角距优先
-- 节点色板：使用既定原色板，不随意重设计；规划核心（goal/project/habit/stage）为 `#5C8EBC`，想法（thought/diary）为 `#8E9EAB`，实体/分类（item/category）为 `#E07A5F`，默认兜底为 `#999999`。色彩只表达环层/类型语义，禁止引入新的业务状态色。
+- 同心环布局：规划核心分三层子环（goal=22 / project=46 / habit=74），想法环（thought=125），实体环（item=160）。环带间有确定性轻微错落（bandWidth: 规划环≤8, 想法环≤26, 实体环≤44），禁止首屏出现规整同心圆。真实节点通过软角度牵引保持分散；不使用隐藏容器聚类或连通分量扇区，禁止硬锁坐标、按隐藏容器聚类，或按连通分量压成局部弧段
+- 初始布局必须做防纠缠：节点只按可见类型进入对应同心环带，环内使用固定环槽位 + 稳定顺序 + 全圆方向均匀分布；规划核心可用 `plan_parent/auto_goal_project` 层级关系决定同环排序，但最终仍必须覆盖完整核心环带。进入力模拟前，必须在同一环内做确定性的槽位交换优化，以边长、交叉和线穿节点为成本函数：有连线的跨环节点应尽量落到相近角度，可避免的直线交叉应被交换消除，关系线不得穿过非端点节点。默认打开图谱时首帧必须直接显示预结算后的自然分散环带，禁止入场散开动画，也禁止显示规整圆圈中间态；首帧后必须保留受控的自然漂动过程，不能把图谱压成静止截图。漂动使用中低 alpha 和衰减力模拟，碰撞/回环/连线力不得在首屏高能量推散节点。真实连接只能作为弱力模拟参考，不能把同组节点、同容器节点、同连通分量节点重新拉成局部簇。所有关系线统一使用直线，减少交叉只能通过稳定排序、全环方向均匀化、槽位成本优化、预结算、弱力模拟和用户缩放观察处理，禁止为了掩盖布局问题改成曲线。
+- 所有真实节点在各自环带内保持全圆方向均匀；若要减少长边、交叉或线穿节点，只能通过稳定排序、槽位成本优化和弱力模拟处理，不能引入隐藏容器聚类或局部扇区。
+- 环是语义环带，不是可见几何圆圈；未分类实体也归入实体环，不得被推入第三套特殊环或隐藏容器。
+- 时间切片刷新只保留相机状态：节点随时间轴消失后再出现，应按稳定顺序回到同一环上的确定方向；拖动时间轴不得重置缩放/平移。禁止用旧节点坐标缓存恢复局部聚类、连通分量扇区或隐藏容器分组
+- 布局不得依赖历史节点位置缓存；节点位置由当前可见节点集合、类型环和稳定排序重新计算，避免旧错误布局在热刷新后复发
+- 既定原色板（海洋蓝→银灰渐变）：goal=`#2C7BAF`(清澈蓝L43%)、project=`#5EA0CB`(明亮蓝L56%)、stage=`#5EA0CB`、habit=`#92C2E0`(天空蓝L70%)、thought/diary=`#B5C5CD`(银灰)、item=`#CCD5DA`(淡银)、默认兜底=`#AAAAAA`。三层规划蓝用 HSL(208°) 统一色相，明度等距递进；外环自然过渡到中性银灰。禁止引入高饱和色或暖色。
 - 节点内部不得绘制无语义小圆点、内侧高光点或类似状态标记；如果视觉元素看起来像标记，它就必须有明确数据语义，否则删除。
-- 节点尺寸以统一基础半径为准，只允许结构锚点小幅放大：普通节点 `2.8`，一级分类标题 `3.6`，二级分类标题 `3.4`，三级分类标题 `3.2`，更深层分类回到普通节点 `2.8`，长期目标 `3.6`，项目 `3.2`，阶段 `3.4`。`connectionCount` 禁止参与半径、透明度或明暗计算。分类层级主要通过位置表达：一级分类在第二环内略外，二级分类比一级更内，深层继续向内收。外层实体/分类节点按各自 ring 初始化均匀铺满圆周，后续必须和内层一样参与力模拟，只允许软角度牵引，不得硬锁为静态装饰环。
-- 节点点击通过 `postMessage` 回传给 RN
-- 所有 `GraphView` 实例必须传入 `onNodePress`，节点点击必须可跳转；禁止出现只展示、不可点击跳转的关系图谱
+- 节点尺寸以统一基础半径为准，只允许结构锚点小幅放大：普通节点 `2.8`，长期目标 `4.2`，项目 `3.2`；行动保持普通节点尺寸。`connectionCount` 禁止参与半径、透明度或明暗计算。外层实体节点按 ring 初始化均匀铺满圆周，后续必须和内层一样参与力模拟，只允许软角度牵引，不得硬锁为静态装饰环。
+- 节点点击交互（聚焦模式）：第一次点击节点进入聚焦模式 — BFS 遍历整个连通分量，高亮所有可达节点 + 标签 + 连线，淡出不相关节点（opacity 0.15）；第二次点击同一节点通过 `postMessage` 跳转到该节点详情；点击空白处取消聚焦。聚焦/取消有 `selectionProgress` 平滑过渡动画。
+- 初始沉降动画：打开图谱时节点先离屏预结算，再用低能量力模拟保留受控自然漂移，最终逐步静止。禁止人工正弦漂浮动画。`GRAPH_INITIAL_SETTLE_TICKS=24, GRAPH_ENTRY_ALPHA=0.22`，保证入场有可见漂移但不过度。
+- 连接感知初始排列（Connectivity-aware pre-ordering）：外层环按由内向外顺序，每层节点根据其跨环邻居的平均角度贪心分配到最近的空闲槽位，确保有连接的跨环节点从初始布局就在相近角度。
 - 数据注入：`useEffect([graphDataJson])` → `injectJavaScript` → `initGraph()`
 
 > ⚠️ `initGraph()` 会完整重建力模拟，频繁调用（如时间轴快速拖拽）可能导致节点位置跳动。
@@ -179,6 +183,7 @@ shared/database/
 - `useMemo` 内存实时过滤：按时间范围过滤节点和链接，零 DB 调用
 - 浮动关闭按钮
 - 右上浮动关闭按钮是返回主界面的最高优先级触点，必须明确高于 `GraphTimeline` 和 `GraphView/WebView` 的触摸层级；按钮位置保持在顶部视觉带内，默认中心线与折叠时间条的灰色 dash 对齐，不得被时间轴透明区域拦截
+- 默认打开图谱不得因时间范围异常或异步竞态渲染空白：如果上游传入的 `graphData.nodes` 仍为空，`GraphOverlay` 必须主动补拉一次 `getGraphData()`；只要原始/补拉图谱节点非空，且用户尚未手动调整时间轴，时间过滤结果为空时必须回退展示当前图谱；用户手动拖动时间轴后允许出现真实空窗口
 
 ### 节点点击导航 (`useGraphNodeNavigation`)
 
@@ -187,10 +192,8 @@ shared/database/
 | `thought` / `diary` | 从 DB 查整行 → `BioDetail` |
 | `item` | `getItem(id)` → `AddItem` |
 | `habit` / `goal` / `project` | 本地 `plans` 或 DB 查表 → `PlanDetail` 弹窗 |
-| `stage` | 查找父级目标 → `PlanDetail` |
-| `category` | 获取分类专属白板 → `Whiteboard` 页面 |
 
-BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → `BioDetail`，item → `AddItem`，habit/goal/project/stage → `Schedule` 并打开对应规划详情，category → `Whiteboard`。所有跳转前必须先从 DB 水合完整实体数据。
+BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → `BioDetail`，item → `AddItem`，habit/goal/project → `Schedule` 并打开对应规划详情。所有跳转前必须先从 DB 水合完整实体数据。导航 hook 可兼容 legacy stage/category 节点，但全屏图谱和迷你图谱的数据构建层不得再产出 stage/category/pile/board 可见节点。
 
 全屏关系图谱是导航来源上下文：从 GraphOverlay 点击节点进入任何可返回详情页时，禁止先关闭图谱；目标页应作为 stack/detail/modal 覆盖在仍打开的图谱之上，返回时必须回到关系图谱，而不是回到首页。栈页面路由参数必须带 `source: "relationshipGraph"` 与 `returnToGraph: true`，同名详情页用 `navigation.push()` 保留返回栈。
 
@@ -212,15 +215,19 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 | 🟡 P1 | **去重** | `getGraphData`/`getNodeWithConnections` 用 `key|reverseKey` Set 去重 | ← 重复边 |
 | 🟡 P1 | **safeSelect 防护** | `getGraphData`/`getGraphTimeRange` 对每个表独立 try-catch，缺 `created_at` 列不崩溃 | ← 旧数据库兼容 |
 | 🟢 P2 | **空标题过滤** | 过滤 `title IS NULL OR title = '' OR title = '无题'` 的 thought | ← 无意义节点 |
-| 🔴 P0 | **所有图谱节点必须可点击跳转** | 每个 `GraphView` 实例必须提供 `onNodePress`。覆盖类型：thought/diary、item、habit/goal/project、stage、category。禁止只展示不可跳转的关系图谱 | ← BioDetail 迷你图谱漏传 onNodePress |
+| 🔴 P0 | **所有图谱节点必须可点击跳转** | 每个 `GraphView` 实例必须提供 `onNodePress`。覆盖可见类型：thought/diary、item、habit/goal/project。禁止只展示不可跳转的关系图谱 | ← BioDetail 迷你图谱漏传 onNodePress |
 | 🔴 P0 | **图谱节点导航必先水合** | 跳转 AddItem/BioDetail/规划详情/Whiteboard 前，必须先从 DB 获取完整实体数据（`getItem(id)` / `getThought(id)` / `getPlanById(id)` / `getStageById(id)` / board registry）。禁止只传 `nodeId`。同时必须提供 `onSave` 回调（item 用 `updateItemDB`）确保编辑可持久化 | ← 直传 nodeId 导致空白详情页 |
 | 🔴 P0 | **图谱来源返回图谱** | 从全屏 GraphOverlay 点进可返回页面时，不得调用 `handleCloseGraph` / `onBeforeNavigate` 先关闭图谱；详情页必须覆盖在图谱之上，返回时回到关系图谱。栈路由带 `source: "relationshipGraph"` / `returnToGraph: true`，BioDetail/AddItem 等同名详情用 `push` | ← 从图谱进想法详情后返回首页 |
 | 🔴 P0 | **@mention 跳转等同图谱跳转** | `@标题` 的跳转必须覆盖 thought/item/plan/stage/category，并遵守同一水合规则；禁止对规划/分类只弹提示 | ← 双链不是仅展示文字 |
 | 🔴 P0 | **@mention 候选保留结构化节点** | 前端 `useMentionBridge` 的精确命中必须保留 `{id,type,subtype,title}`，跳转动作优先传结构化节点，避免同名/近似标题再搜索导致跳错或状态消失 | ← 双链跳转必须以 DB 节点为真相 |
 | 🔴 P0 | **@mention 搜索不得早截断** | `searchNodes` 必须覆盖 thought/item/plan/stage/category 并在 JS 侧跨类型排序；禁止恢复 `LIMIT 20` 让某一类节点把其它类型挤出候选 | ← 双链候选必须全域可信 |
 | 🔴 P0 | **图谱默认显示当前快照** | 默认图谱不得返回全历史并集；必须按时间窗口过滤，并以右端 `rangeEnd` 隐藏已告别旧物。拖动右端看某时间点的生命周期状态，拖动左端缩小观察窗口 | ← 旧物留在当前未分类实体 |
-| 🔴 P0 | **图谱初始布局防纠缠** | 初始角度分配必须保留同心环层级和连通扇区，同时用环内密度扩扇区、同源多边 fan-out、环内最小角距减少无意义线重叠；缓存角度不得压过防纠缠结果 | ← 打开图谱时线可避免地压在一起 |
+| 🔴 P0 | **结构容器不入图谱** | `getGraphData` / `getNodeWithConnections` 不得产出 stage/category/pile/board 节点；阶段关系必须折叠为 goal→project；仓库分类、想法堆、白板、首页胶囊标题不得污染可见节点、连接数或时间轴 | ← 目录树混入关系图谱 |
+| 🔴 P0 | **隐藏容器不做聚类牵引** | category/pile/board 不得成为节点、结构边、连接数或时间轴事件，也不得用不可见聚类打乱当前全屏图谱的环上均匀分布；真实关系边和均匀环布局优先 | ← 隐藏聚类导致环分布不均 |
+| 🔴 P0 | **所有可见环全圆方向均匀** | goal/project/habit、thought/diary、item 都必须在各自语义环带内全圆方向均匀铺排，但半径和角度要有确定性轻微错落；连通分量、同容器、同环关系和跨环邻居不得把节点压成局部扇区，也不得把节点排成规整几何圆圈 | ← 节点仍聚成一块或变成死板圆圈 |
+| 🔴 P0 | **图谱初始布局防纠缠** | 初始角度分配必须保留同心环带层级，优先用稳定顺序、全圆方向均匀、槽位成本优化、自然半径错落、预结算和弱力模拟减少无意义线重叠；成本函数必须惩罚长边、线交叉和线穿非端点节点；缓存角度不得压过全圆方向均匀布局 | ← 打开图谱时线可避免地压在一起 |
 | 🔴 P0 | **时间轴左端来自第一个有效节点** | `getGraphTimeRange.minTime` 必须来自第一个有效图谱节点时间；禁止 0/1970/系统种子时间污染时间跨度。关系和告别时间只能补充事件范围，不能把左端拉到节点出现前 | ← 时间轴显示 1970.01.01 |
+| 🔴 P0 | **默认图谱不得被异步/时间过滤清空** | 打开图谱时若上游节点仍为空，GraphOverlay 必须主动补拉 `getGraphData()`；若当前图谱节点非空、用户尚未调整时间轴，而时间过滤结果为空，必须回退显示当前图谱；只有用户主动拖动时间轴后才允许空窗口 | ← 时间范围异常或预加载竞态导致打开空白 |
 | 🔴 P0 | **时间轴是双端点且空轨道可收回** | GraphTimeline 必须保留双端 `startTime/endTime/onRangeChange`；只有端点热区拖动，空轨道/高亮线中段点击收回，禁止移动最近端点；触摸热区不小于 56px，标签接近时错层 | ← 时间轴难拖且展开后收不回 |
 | 🔴 P0 | **图谱返回按钮不可被拦截** | GraphOverlay 右上关闭按钮必须有高于时间轴和 WebView 的 `zIndex/elevation` 与足够 hitSlop，点击必须调用 `onClose` 返回主界面 | ← 关闭按钮点击无效 |
 | 🔴 P0 | **旧物/接替命名** | 告别后的实体用户侧叫「旧物」；新实体只作为「接替」关系出现。禁止再生成 `（继任）` 节点标题或显示「继任」标签 | ← 物品生命周期命名不清 |
@@ -268,9 +275,14 @@ BioDetail 迷你图谱必须复用同一覆盖范围：点击 thought/diary → 
 - [ ] 🔴 所有节点 ID 使用 `String(id)` 统一为字符串？
 - [ ] 🔴 图谱节点跳转前水合了完整实体数据？
 - [ ] 🔴 所有 `GraphView` 实例都传了 `onNodePress`？
+- [ ] 🔴 `getGraphData` / `getNodeWithConnections` 是否只产出 thought/item/goal/project/habit，且没有 stage/category/pile/board？
+- [ ] 🔴 `goal -> stage -> project` 是否在图谱层折叠为 `goal -> project`，项目没有因隐藏 stage 断线？
+- [ ] 🔴 category/pile/board 是否没有生成可见节点、结构边、连接数、时间轴事件，也没有用隐藏聚类牵引打乱环上均匀分布？
 - [ ] 🔴 全屏图谱点进详情后，返回是否回到仍打开的图谱，而不是首页？
 - [ ] 🔴 默认图谱是否按最新时间点显示当前快照，而非全历史并集？
-- [ ] 🔴 图谱初始布局是否仍有环内密度扩扇区、同源 fan-out、最小角距，避免线无意义重叠？
+- [ ] 🔴 默认打开时，若上游 graphData 仍为空是否会补拉图谱；当前图谱有节点时是否不会因时间范围异常被过滤成空白？
+- [ ] 🔴 图谱初始布局是否仍保持所有可见环全圆方向均匀、半径自然错落，并通过槽位成本优化/预结算减少长边、交叉和线穿节点，而不是按连通分量、隐藏容器或同组关系聚成局部扇区，也不是规整几何圆圈？
+- [ ] 🔴 图谱力模拟是否只做弱连接参考，且不会把同环节点重新拉成局部簇？
 - [ ] 🔴 时间轴是否仍是双端点，并且只有端点可拖、空轨道点击收回、触摸热区/标签错层没有退化？
 - [ ] 🔴 图谱右上返回按钮是否仍高于时间轴/WebView，点击不会被透明触摸层拦截？
 - [ ] 🔴 时间轴左端是否来自第一个有效节点时间，且不会显示 1970.01.01？

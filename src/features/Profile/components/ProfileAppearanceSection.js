@@ -3,6 +3,7 @@ import { View } from "react-native";
 
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import ProfileMenuItem from "./ProfileMenuItem";
+import { useLanguage } from "@shared/i18n";
 
 export default function ProfileAppearanceSection({
   colors,
@@ -12,10 +13,12 @@ export default function ProfileAppearanceSection({
   isDarkMode,
   toggleTheme,
 }) {
+  const { t } = useLanguage();
+
   return (
     <>
       <SectionHeaderRow
-        title="外观"
+        title={t("settings.sections.appearance", "外观")}
         style={sectionHeaderContainerStyle}
         titleStyle={[sectionHeaderTextStyle, { color: colors.secondaryText }]}
       />
@@ -23,7 +26,7 @@ export default function ProfileAppearanceSection({
         <ProfileMenuItem
           colors={colors}
           icon="moon-outline"
-          title="深色模式 (Dark Mode)"
+          title={t("settings.items.darkMode", "深色模式 (Dark Mode)")}
           hasSwitch={true}
           hasArrow={false}
           value={isDarkMode}

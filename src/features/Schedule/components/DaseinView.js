@@ -294,8 +294,9 @@ const DaseinView = ({
         currentActionTitle,
         avgMood: null,
         thoughtCount,
+        t,
       }),
-    [checkedCount, focusMinutes, currentActionTitle, thoughtCount],
+    [checkedCount, focusMinutes, currentActionTitle, thoughtCount, t],
   );
 
   const isCurrentTimedAction = useCallback(

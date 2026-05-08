@@ -184,7 +184,7 @@ const PlanPanoramaScreen = ({ navigation, route }) => {
         ac={ac}
         topInset={insets.top}
         onBack={() => navigation.goBack()}
-        title={routeParams.title || "规划全景"}
+        title={routeParams.title}
         scope={panoramaScope}
         scopeTransition={scopeTransition}
         onToggleScope={handleTogglePanoramaScope}

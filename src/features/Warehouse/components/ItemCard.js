@@ -126,6 +126,7 @@ export const renderItemCardFactory = ({
   isDarkBg,
   onCardLongPress,
   onNavigateStart,
+  t,
 }) =>
   function renderItemCard(item, categoryId, options = {}) {
     const palette = getCardPalette(isDarkBg);
@@ -171,7 +172,7 @@ export const renderItemCardFactory = ({
           if (item.isStack) {
             navigation.navigate("AddItem", {
               item,
-              categoryTitle: "实体组合",
+              categoryTitle: t?.("warehouse.detail.entityGroup", "实体组合") || "实体组合",
               onSave: (updatedStack) =>
                 handleSaveStack(
                   categoryId,
@@ -185,7 +186,7 @@ export const renderItemCardFactory = ({
 
           navigation.navigate("AddItem", {
             item,
-            categoryTitle: "实体详情",
+            categoryTitle: t?.("warehouse.detail.entityDetail", "实体详情") || "实体详情",
             onSave: (newItem) => handleSaveItem(categoryId, newItem),
             onDelete: () => handleDeleteItem(categoryId, item.id),
           });

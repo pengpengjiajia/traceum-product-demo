@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import GraphView from '@shared/components/charts/GraphView';
 import GraphTimeline from '@shared/components/charts/GraphTimeline';
-import { getGraphTimeRange } from '@shared/database';
+import { getGraphData, getGraphTimeRange } from '@shared/database';
 import GlassIconButton from '@shared/components/ui/GlassAddButton';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import { GLASS_CONTROL } from '@shared/theme';
@@ -72,11 +72,18 @@ const GraphOverlay = ({
     const [rangeStart, setRangeStart] = useState(0);
     const [rangeEnd, setRangeEnd] = useState(0);
     const [timelineReady, setTimelineReady] = useState(false);
+    const [hasUserAdjustedRange, setHasUserAdjustedRange] = useState(false);
+    const [fallbackGraphData, setFallbackGraphData] = useState(null);
+    const graphData = initialGraphData.nodes.length > 0
+        ? initialGraphData
+        : fallbackGraphData || initialGraphData;
 
     // 当 visible 变为 true 时加载时间范围
     useEffect(() => {
         if (!visible) {
             setTimelineReady(false);
+            setHasUserAdjustedRange(false);
+            setFallbackGraphData(null);
             return;
         }
         let cancelled = false;
@@ -86,21 +93,40 @@ const GraphOverlay = ({
             setTimeRange(range);
             setRangeStart(range.minTime);
             setRangeEnd(range.maxTime);
+            setHasUserAdjustedRange(false);
             setTimelineReady(true);
         })();
         return () => { cancelled = true; };
     }, [visible]);
 
+    useEffect(() => {
+        if (!visible || initialGraphData.nodes.length > 0) {
+            return undefined;
+        }
+
+        let cancelled = false;
+        (async () => {
+            try {
+                const nextGraphData = await getGraphData();
+                if (cancelled || !nextGraphData?.nodes?.length) return;
+                setFallbackGraphData(nextGraphData);
+            } catch (error) {
+                console.error('GraphOverlay fallback graph load failed:', error);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [initialGraphData.nodes.length, visible]);
+
     // ★ 内存实时过滤 — 按时间窗口过滤，右端点作为生命周期快照时间
     const displayData = useMemo(() => {
         const snapshotTime = timelineReady && rangeEnd
             ? rangeEnd
-            : getLatestGraphTime(initialGraphData);
+            : getLatestGraphTime(graphData);
         const windowStart = timelineReady && rangeStart ? rangeStart : null;
 
         // 过滤节点：保留在窗口内出现，并在 snapshotTime 这个时间点仍然存在的节点。
         // 告别后的旧物有 ended_at；时间点越过 ended_at 后，旧物从当前图谱谢幕。
-        const filteredNodes = initialGraphData.nodes.filter(n => {
+        const filteredNodes = graphData.nodes.filter(n => {
             const createdAt = toTimestamp(n.created_at);
             const endedAt = toTimestamp(n.ended_at);
             if (endedAt != null && snapshotTime >= endedAt) {
@@ -113,7 +139,7 @@ const GraphOverlay = ({
 
         // 过滤链接：保留两端都在窗口中、且关系在当前时间窗口内已经发生的链接
         const nodeIdSet = new Set(filteredNodes.map(n => String(n.id)));
-        const filteredLinks = initialGraphData.links.filter(l => {
+        const filteredLinks = graphData.links.filter(l => {
             const src = typeof l.source === 'object' ? l.source.id : l.source;
             const tgt = typeof l.target === 'object' ? l.target.id : l.target;
             if (!nodeIdSet.has(String(src)) || !nodeIdSet.has(String(tgt))) {
@@ -125,10 +151,19 @@ const GraphOverlay = ({
             return windowStart == null || linkCreatedAt >= windowStart;
         });
 
+        if (
+            !hasUserAdjustedRange
+            && graphData.nodes.length > 0
+            && filteredNodes.length === 0
+        ) {
+            return graphData;
+        }
+
         return { nodes: filteredNodes, links: filteredLinks };
-    }, [initialGraphData, rangeEnd, rangeStart, timelineReady]);
+    }, [graphData, hasUserAdjustedRange, rangeEnd, rangeStart, timelineReady]);
 
     const handleRangeChange = useCallback((start, end) => {
+        setHasUserAdjustedRange(true);
         setRangeStart(start);
         setRangeEnd(end);
     }, []);

@@ -25,10 +25,14 @@ import {
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import SelectionPill from "@shared/components/ui/SelectionPill";
 import BottomSheet from "@shared/components/ui/BottomSheet";
+import { useLanguage } from "@shared/i18n";
+import { getSoulDisplayLabel } from "@shared/i18n/domainLabels";
 
 // ── 三色系色卡（各 10 色，全色相覆盖）──
 const COLOR_SYSTEMS = [
   {
+    key: "morandi",
+    labelKey: "planning.detail.paletteMorandi",
     label: "莫兰迪",
     desc: "灰调蒙尘",
     colors: [
@@ -45,6 +49,8 @@ const COLOR_SYSTEMS = [
     ],
   },
   {
+    key: "earth",
+    labelKey: "planning.detail.paletteEarth",
     label: "大地",
     desc: "暖棕深沉",
     colors: [
@@ -61,6 +67,8 @@ const COLOR_SYSTEMS = [
     ],
   },
   {
+    key: "softLight",
+    labelKey: "planning.detail.paletteSoftLight",
     label: "柔光",
     desc: "轻盈柔焦",
     colors: [
@@ -104,12 +112,13 @@ const ColorLabelPicker = ({
 }) => {
   const [userLabels, setUserLabels] = useState([]);
   const [showAddSection, setShowAddSection] = useState(false);
-  const [activePalette, setActivePalette] = useState("莫兰迪");
+  const [activePalette, setActivePalette] = useState("morandi");
   const [customColorInput, setCustomColorInput] = useState("");
   const [customLabelInput, setCustomLabelInput] = useState("");
   const [labelsLoaded, setLabelsLoaded] = useState(false);
   const scrollRef = useRef(null);
   const ac = useAdaptiveColors("schedule");
+  const { t } = useLanguage();
   const isThoughtTagMode = mode === "thoughtTag";
 
   const loadUserLabels = useCallback(async () => {
@@ -120,9 +129,12 @@ const ColorLabelPicker = ({
     } catch (e) {
       console.error("[ColorLabelPicker] loadUserLabels failed:", e);
       setLabelsLoaded(false);
-      Alert.alert("加载失败", "颜色标签加载失败，请稍后重试。");
+      Alert.alert(
+        t("common.loadingFailed", "加载失败"),
+        t("planning.detail.colorLabelsLoadFailed", "颜色标签暂时无法读取，请稍后再试。"),
+      );
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     loadUserLabels();
@@ -150,7 +162,7 @@ const ColorLabelPicker = ({
           onSelect?.("pure", {
             key: "pure",
             color: fallback.color,
-            label: fallback.label,
+            label: getSoulDisplayLabel("pure", fallback.label, t),
             source: "fallback",
           });
         }
@@ -171,6 +183,7 @@ const ColorLabelPicker = ({
     labelsLoaded,
     onSelect,
     planId,
+    t,
     userLabels,
     visible,
   ]);
@@ -183,7 +196,7 @@ const ColorLabelPicker = ({
       onSelect?.(key, {
         key,
         color: SOUL_COLORS[key]?.color || null,
-        label: SOUL_COLORS[key]?.label || key,
+        label: getSoulDisplayLabel(key, SOUL_COLORS[key]?.label || key, t),
         source: "preset",
       });
       setShowAddSection(false);
@@ -191,7 +204,10 @@ const ColorLabelPicker = ({
       setCustomLabelInput("");
     } catch (e) {
       console.error("[ColorLabelPicker] handleSelectPreset failed:", e);
-      Alert.alert("保存失败", "颜色标签保存失败，请稍后重试。");
+      Alert.alert(
+        t("common.saveFailed", "保存失败"),
+        t("planning.detail.colorLabelSaveFailed", "颜色标签保存失败，请稍后重试。"),
+      );
     }
   };
 
@@ -214,7 +230,10 @@ const ColorLabelPicker = ({
       setCustomLabelInput("");
     } catch (e) {
       console.error("[ColorLabelPicker] handleSelectCustom failed:", e);
-      Alert.alert("保存失败", "颜色标签保存失败，请稍后重试。");
+      Alert.alert(
+        t("common.saveFailed", "保存失败"),
+        t("planning.detail.colorLabelSaveFailed", "颜色标签保存失败，请稍后重试。"),
+      );
     }
   };
 
@@ -240,7 +259,10 @@ const ColorLabelPicker = ({
       setShowAddSection(false);
     } catch (e) {
       console.error("[ColorLabelPicker] handleAddCustom failed:", e);
-      Alert.alert("创建失败", "自定义颜色标签创建失败，请稍后重试。");
+      Alert.alert(
+        t("common.createFailed", "创建失败"),
+        t("planning.detail.colorLabelCreateFailed", "自定义颜色标签创建失败，请稍后重试。"),
+      );
     }
   };
 
@@ -257,7 +279,9 @@ const ColorLabelPicker = ({
     >
       <View style={styles.sheetContent}>
         {isThoughtTagMode ? (
-          <Text style={[styles.sheetTitle, { color: ac.text1 }]}>选择想法标签</Text>
+          <Text style={[styles.sheetTitle, { color: ac.text1 }]}>
+            {t("planning.detail.selectThoughtTag", "选择想法标签")}
+          </Text>
         ) : null}
 
         {/* 标签行 */}
@@ -272,7 +296,7 @@ const ColorLabelPicker = ({
               ? Object.entries(SOUL_COLORS).map(([key, val]) => (
                   <SelectionPill
                     key={key}
-                    label={val.label}
+                    label={getSoulDisplayLabel(key, val.label, t)}
                     selected={!showAddSection && currentColorType === key}
                     isDark={ac.isDark}
                     onPress={() => handleSelectPreset(key)}
@@ -292,34 +316,45 @@ const ColorLabelPicker = ({
                   isDark={ac.isDark}
                   onPress={() => handleSelectCustom(ulKey)}
                   onLongPress={() => {
-                    Alert.alert("删除标签", `确定删除「${ul.label}」？`, [
-                      { text: "取消", style: "cancel" },
-                      {
-                        text: "删除",
-                        style: "destructive",
-                        onPress: async () => {
-                          try {
-                            await deleteColorLabel(ul.key);
-                            await loadUserLabels();
-                          } catch (e) {
-                            console.error("[ColorLabelPicker] deleteColorLabel failed:", e);
-                            Alert.alert("删除失败", "颜色标签删除失败，请稍后重试。");
-                          }
+                    Alert.alert(
+                      t("warehouse.detail.deleteTag", "删除标签"),
+                      t("warehouse.detail.deleteTagConfirm", "确定要删除标签\"{{tag}}\"吗？", {
+                        tag: ul.label,
+                      }),
+                      [
+                        { text: t("common.cancel", "取消"), style: "cancel" },
+                        {
+                          text: t("common.delete", "删除"),
+                          style: "destructive",
+                          onPress: async () => {
+                            try {
+                              await deleteColorLabel(ul.key);
+                              await loadUserLabels();
+                            } catch (e) {
+                              console.error("[ColorLabelPicker] deleteColorLabel failed:", e);
+                              Alert.alert(
+                                t("common.deleteFailed", "删除失败"),
+                                t("planning.detail.colorLabelDeleteFailed", "颜色标签删除失败，请稍后重试。"),
+                              );
+                            }
+                          },
                         },
-                      },
-                    ]);
+                      ],
+                    );
                   }}
                 />
               );
             })}
             {isThoughtTagMode && userLabels.length === 0 && !showAddSection ? (
               <Text style={[styles.emptyHint, { color: ac.text3 }]}>
-                先添加一个标签，并为它选择颜色
+                {t("planning.detail.addFirstTagHint", "先添加一个标签，并为它选择颜色")}
               </Text>
             ) : null}
             {/* + 添加 */}
             <SelectionPill
-              label={isThoughtTagMode ? "添加标签" : "添加"}
+              label={isThoughtTagMode
+                ? t("planning.detail.addTag", "添加标签")
+                : t("common.add", "添加")}
               prefix="+"
               selected={showAddSection}
               isDark={ac.isDark}
@@ -337,21 +372,21 @@ const ColorLabelPicker = ({
             <View style={styles.addSection}>
               <View style={styles.paletteTabs}>
                 {COLOR_SYSTEMS.map((sys) => {
-                  const isActive = activePalette === sys.label;
+                  const isActive = activePalette === sys.key;
 
                   return (
                     <SelectionPill
-                      key={sys.label}
-                      label={sys.label}
+                      key={sys.key}
+                      label={t(sys.labelKey, sys.label)}
                       selected={isActive}
                       isDark={ac.isDark}
-                      onPress={() => setActivePalette(sys.label)}
+                      onPress={() => setActivePalette(sys.key)}
                     />
                   );
                 })}
               </View>
               <View style={styles.paletteRow}>
-                {COLOR_SYSTEMS.find((s) => s.label === activePalette)?.colors.map(
+                {COLOR_SYSTEMS.find((s) => s.key === activePalette)?.colors.map(
                   (hex) => {
                     const isSel = customColorInput === hex;
                     return (
@@ -392,6 +427,8 @@ const ColorLabelPicker = ({
                       },
                     ]}
                     value={customLabelInput}
+                    placeholder={t("warehouse.detail.enterTagName", "请输入标签名称")}
+                    placeholderTextColor={ac.text3}
                     onChangeText={setCustomLabelInput}
                     returnKeyType="done"
                     onSubmitEditing={handleAddCustom}
@@ -401,7 +438,7 @@ const ColorLabelPicker = ({
                     style={[styles.addBtn, { backgroundColor: customColorInput }]}
                   >
                     <Text style={{ color: "#FFF", fontSize: 15, fontWeight: "600" }}>
-                      添加
+                      {t("common.add", "添加")}
                     </Text>
                   </Pressable>
                 </View>
@@ -420,7 +457,9 @@ const ColorLabelPicker = ({
               }}
               style={styles.clearBtn}
             >
-              <Text style={styles.clearText}>清除标签</Text>
+              <Text style={styles.clearText}>
+                {t("planning.detail.clearTag", "清除标签")}
+              </Text>
             </Pressable>
           )}
         </ScrollView>

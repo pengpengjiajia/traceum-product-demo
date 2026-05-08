@@ -91,6 +91,9 @@ const useBioEditorSource = readSource(
 const bioDetailModalsSource = readSource(
   "src/features/Thought/components/bio-detail/BioDetailModals.js",
 );
+const zoomableImagePreviewModalSource = readSource(
+  "src/shared/components/ui/ZoomableImagePreviewModal.js",
+);
 const planPanoramaSource = readSource("src/features/Schedule/screens/PlanPanoramaScreen.js");
 const planPanoramaCreateActionsSource = readSource(
   "src/features/Schedule/hooks/usePlanPanoramaCreateActions.js",
@@ -352,6 +355,7 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "handleMentionQuery(payload.query, payload);",
   "handleActiveLink(payload.activeLink, payload);",
   'type === "imageLongPressed"',
+  "displayUri: payload.displayUri",
   "onRequestDeleteImage",
   "applyMarkdownCommand: (command, payload) => {",
   'sendCommand("insertImage", { uri, displayUri })',
@@ -587,9 +591,12 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "function imagePayloadFromFigure(figure)",
   "function postImageEvent(type, figure)",
   "function blurEditorForImageModal()",
+  "displayUri: displaySrc",
   "document.activeElement.blur();",
   "if (editor && editor.blur) editor.blur();",
   "function handleImageClick(event)",
+  "event.stopPropagation();",
+  "blurEditorForImageModal();",
   "function bindImageLongPressEvents()",
   "getMarkdownRangeForBlock(figure)",
   "var imageBlocks = Array.prototype.slice.call(editor.querySelectorAll(\".image-block\"));",
@@ -828,10 +835,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
   "const MORE_ACTION_IDS =",
-  'label: "日期"',
-  'label: "迭代"',
-  'label: "建立规划"',
-  'label: "删除当前想法"',
+  'label: t("thoughts.editor.dateAction", "日期")',
+  'label: t("thoughts.editor.iterate", "迭代")',
+  'label: t("thoughts.editor.plantMenuTitle", "建立规划")',
+  'label: t("thoughts.editor.deleteCurrentThought", "删除当前想法")',
   "action.id === MORE_ACTION_IDS.graph",
 ].forEach((snippet) =>
   requireInSource(
@@ -843,7 +850,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  'Alert.alert("删除图片"',
+  't("thoughts.editor.deleteImageTitle", "删除图片")',
+  "ZoomableImagePreviewModal",
+  "previewImage?.displayUri || previewImage?.uri",
   "const dismissEditorKeyboardForModal = useCallback(",
   "methodsRef.current?.blur?.();",
   "Keyboard.dismiss();",
@@ -858,9 +867,29 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 ].forEach((snippet) =>
   requireInSource(
     failures,
-    bioDetailScreenSource,
+    [
+      bioDetailScreenSource,
+      bioDetailModalsSource,
+      bioDetailBodySource,
+    ].join("\n"),
     snippet,
     `BioDetail inline image long-press delete contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "Gesture.Pinch()",
+  "Gesture.Pan()",
+  "Keyboard.dismiss();",
+  "contentFit=\"contain\"",
+  "source={imageSource}",
+  "accessibilityLabel=\"关闭图片预览\"",
+].forEach((snippet) =>
+  requireInSource(
+    failures,
+    zoomableImagePreviewModalSource,
+    snippet,
+    `Shared zoomable image preview contract missing snippet: ${snippet}`,
   ),
 );
 
@@ -1131,10 +1160,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  "<Text style={styles.pmTitle}>建立规划</Text>",
-  '<Text style={styles.pmLabel}>行动</Text>',
-  '<Text style={styles.pmLabel}>项目</Text>',
-  '<Text style={styles.pmLabel}>长期目标</Text>',
+  't("thoughts.editor.plantMenuTitle", "建立规划")',
+  't("domain.planTypes.habit", "行动")',
+  't("domain.planTypes.project", "项目")',
+  't("domain.planTypes.goal", "长期目标")',
 ].forEach((snippet) =>
   requireInSource(
     failures,

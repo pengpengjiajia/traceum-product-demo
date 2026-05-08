@@ -1,7 +1,7 @@
 /**
  * designTokens.js
  *
- * 减熵 App 统一设计令牌
+ * Traceum 统一设计令牌
  * 基准风格：规划页 (DaseinView) Light Glassmorphism
  *
  * 使用方式：

@@ -1,6 +1,6 @@
 ---
 name: sys-gesture-principles
-description: 减熵 App 手势交互原则 — 涉及拉动/滑动/捏合手势时必须自动遵守
+description: Traceum 手势交互原则 — 涉及拉动/滑动/捏合手势时必须自动遵守
 depends: [sys-dev-principles]
 ---
 

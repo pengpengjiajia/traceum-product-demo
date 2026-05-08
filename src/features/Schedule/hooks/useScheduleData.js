@@ -7,6 +7,7 @@ import {
     getHabitLinkedItems,
     deleteFocusSessionsByPlanDate,
 } from '@shared/database';
+import { useLanguage } from "@shared/i18n";
 import { prompt } from "@shared/services/platformDialogs";
 
 const normalizeUnit = (unit) => (typeof unit === "string" ? unit.trim() : "");
@@ -35,25 +36,35 @@ const findQuantificationTarget = (linkedItems = []) => {
     return null;
 };
 
-const requestCheckInValue = (plan, target) =>
+const requestCheckInValue = (plan, target, t) =>
     new Promise((resolve) => {
         const unit = target?.unit || "";
-        const subject = target?.itemTitle || plan?.title || "本次行动";
+        const subject =
+            target?.itemTitle ||
+            plan?.title ||
+            t("schedule.alerts.checkInFallbackSubject", "本次行动");
         prompt(
-            "记录完成量",
-            `请输入「${subject}」本次完成的数值（单位：${unit}）`,
+            t("schedule.alerts.checkInValueTitle", "记录完成量"),
+            t(
+                "schedule.alerts.checkInValueMessage",
+                "请输入「{{subject}}」本次完成的数值（单位：{{unit}}）",
+                { subject, unit },
+            ),
             [
                 {
-                    text: "取消",
+                    text: t("common.cancel", "取消"),
                     style: "cancel",
                     onPress: () => resolve(null),
                 },
                 {
-                    text: "确定",
+                    text: t("common.confirm", "确定"),
                     onPress: (text) => {
                         const value = parseFloat(String(text || "").replace(",", "."));
                         if (!Number.isFinite(value) || value <= 0) {
-                            Alert.alert("数值无效", "请输入大于 0 的数字");
+                            Alert.alert(
+                                t("schedule.alerts.invalidValueTitle", "数值无效"),
+                                t("schedule.alerts.invalidValueMessage", "请输入大于 0 的数字"),
+                            );
                             resolve(null);
                             return;
                         }
@@ -69,6 +80,7 @@ const requestCheckInValue = (plan, target) =>
 
 // onNeedQuantification: 当打卡需要用户填写数值时的回调，传入 plan 对象
 export const useScheduleData = (onNeedQuantification) => {
+    const { t } = useLanguage();
     const [plans, setPlans] = useState([]);
     const [habitLogs, setHabitLogs] = useState({});
     const [habitMoods, setHabitMoods] = useState({});
@@ -124,7 +136,10 @@ export const useScheduleData = (onNeedQuantification) => {
         try {
             const deleted = await deletePlan(id);
             if (!deleted) {
-                Alert.alert("删除失败", "无法删除该计划");
+                Alert.alert(
+                    t("common.deleteFailed", "删除失败"),
+                    t("schedule.alerts.deletePlanFailedMessage", "无法删除该计划"),
+                );
                 return false;
             }
 
@@ -132,7 +147,10 @@ export const useScheduleData = (onNeedQuantification) => {
             return true;
         } catch (e) {
             console.error("Delete failed", e);
-            Alert.alert("删除失败", "无法删除该计划");
+            Alert.alert(
+                t("common.deleteFailed", "删除失败"),
+                t("schedule.alerts.deletePlanFailedMessage", "无法删除该计划"),
+            );
             return false;
         }
     };
@@ -161,7 +179,7 @@ export const useScheduleData = (onNeedQuantification) => {
             const quantificationTarget = findQuantificationTarget(linkedItems);
 
             if (quantificationTarget && (checkInSource === "durationScrub" || checkInSource === "focusTimer")) {
-                const value = await requestCheckInValue(plan, quantificationTarget);
+                const value = await requestCheckInValue(plan, quantificationTarget, t);
                 if (value == null) {
                     return { cancelled: true };
                 }
@@ -199,12 +217,12 @@ export const useScheduleData = (onNeedQuantification) => {
 
     const handleSkipHabit = async (habit, overdueDate) => {
         Alert.alert(
-            "放弃此次",
-            "确定要放弃上次未完成的任务吗？（将不会记录）",
+            t("schedule.alerts.skipHabitTitle", "放弃此次"),
+            t("schedule.alerts.skipHabitMessage", "确定要放弃上次未完成的任务吗？（将不会记录）"),
             [
-                { text: "取消", style: "cancel" },
+                { text: t("common.cancel", "取消"), style: "cancel" },
                 {
-                    text: "确定放弃",
+                    text: t("schedule.alerts.confirmSkipHabit", "确定放弃"),
                     style: "destructive",
                     onPress: async () => {
                         const newStartStr = getTodayDate();
@@ -218,12 +236,12 @@ export const useScheduleData = (onNeedQuantification) => {
 
     const handleDelayHabit = async (habit, overdueDate) => {
         Alert.alert(
-            "顺延任务",
-            "确定要将上次任务顺延到今天吗？",
+            t("schedule.alerts.delayHabitTitle", "顺延任务"),
+            t("schedule.alerts.delayHabitMessage", "确定要将上次任务顺延到今天吗？"),
             [
-                { text: "取消", style: "cancel" },
+                { text: t("common.cancel", "取消"), style: "cancel" },
                 {
-                    text: "确定顺延",
+                    text: t("schedule.alerts.confirmDelayHabit", "确定顺延"),
                     onPress: async () => {
                         // Calculate diff
                         const today = new Date();
@@ -240,7 +258,10 @@ export const useScheduleData = (onNeedQuantification) => {
 
                         await updatePlanStartDate(habit.id, newStartStr);
                         loadPlans();
-                        Alert.alert("已顺延", "任务已移动到今天，请记得打卡！");
+                        Alert.alert(
+                            t("schedule.alerts.delayedTitle", "已顺延"),
+                            t("schedule.alerts.delayedMessage", "任务已移动到今天，请记得打卡！"),
+                        );
                     }
                 }
             ]

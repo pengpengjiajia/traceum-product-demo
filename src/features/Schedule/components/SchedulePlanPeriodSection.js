@@ -2,6 +2,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 
@@ -68,6 +69,7 @@ export const getPlanPeriodText = ({
   endDate,
   emptyText = "设定周期",
   openEndedText = "长期",
+  startFallbackText = "开始日期",
 }) => {
   const normalizedStart = normalizePlanPeriodDate(startDate);
   const normalizedEnd = normalizePlanPeriodDate(endDate);
@@ -78,7 +80,7 @@ export const getPlanPeriodText = ({
     return emptyText;
   }
 
-  const formattedStart = hasStart ? formatPlanPeriodDate(normalizedStart) : "开始日期";
+  const formattedStart = hasStart ? formatPlanPeriodDate(normalizedStart) : startFallbackText;
   const formattedEnd = hasEnd ? formatPlanPeriodDate(normalizedEnd) : openEndedText;
 
   if (hasStart && hasEnd && normalizedStart === normalizedEnd) {
@@ -111,23 +113,30 @@ const SchedulePlanPeriodSection = ({
   style,
   rowStyle,
   subSectionStyle,
-  emptyText = "设定周期",
-  openEndedText = "长期",
+  emptyText,
+  openEndedText,
   withBottomBorder = true,
 }) => {
+  const { t } = useLanguage();
+  const resolvedEmptyText = emptyText ?? t("planning.detail.periodUnset", "设定周期");
+  const resolvedOpenEndedText =
+    openEndedText ?? t("planning.detail.longTerm", "长期");
+  const startFallbackText = t("planning.detail.startDate", "开始日期");
+  const endDateLabel = t("planning.detail.endDate", "截止日期");
   const summary = getPlanPeriodText({
     startDate,
     endDate,
-    emptyText,
-    openEndedText,
+    emptyText: resolvedEmptyText,
+    openEndedText: resolvedOpenEndedText,
+    startFallbackText,
   });
   const canExpand = typeof onToggle === "function";
   const startLabel = normalizePlanPeriodDate(startDate)
     ? formatPlanPeriodDate(startDate)
-    : "开始日期";
+    : startFallbackText;
   const endLabel = normalizePlanPeriodDate(endDate)
     ? formatPlanPeriodDate(endDate)
-    : openEndedText;
+    : resolvedOpenEndedText;
 
   return (
     <View style={style}>
@@ -149,11 +158,13 @@ const SchedulePlanPeriodSection = ({
           color={ac.text3}
           style={styles.icon}
         />
-        <Text style={[styles.label, { color: ac.text2 }]}>日期</Text>
+        <Text style={[styles.label, { color: ac.text2 }]}>
+          {t("planning.detail.date", "日期")}
+        </Text>
         <Text
           style={[
             styles.value,
-            { color: summary === emptyText ? ac.text3 : ac.text1 },
+            { color: summary === resolvedEmptyText ? ac.text3 : ac.text1 },
           ]}
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -174,13 +185,17 @@ const SchedulePlanPeriodSection = ({
       {expanded && (
         <View style={[styles.subSection, subSectionStyle]}>
           <Bounceable style={styles.subRow} onPress={onPressStart}>
-            <Text style={[styles.subLabel, { color: ac.text2 }]}>开始日期</Text>
+            <Text style={[styles.subLabel, { color: ac.text2 }]}>
+              {startFallbackText}
+            </Text>
             <Text style={[styles.subValue, { color: ac.text1 }]}>
               {startLabel}
             </Text>
           </Bounceable>
           <Bounceable style={styles.subRow} onPress={onPressEnd}>
-            <Text style={[styles.subLabel, { color: ac.text2 }]}>截止日期</Text>
+            <Text style={[styles.subLabel, { color: ac.text2 }]}>
+              {endDateLabel}
+            </Text>
             <Text style={[styles.subValue, { color: ac.text1 }]}>
               {endLabel}
             </Text>

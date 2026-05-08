@@ -154,7 +154,7 @@ export default function useWhiteboardLifecycle({
           await ensureBoardPositions(board.id);
           if (!isUncategorized) {
             await ensureSubcategoryGroups(board.id, categoryId);
-            await ensureItemBoardPositions(categoryId);
+            await ensureItemBoardPositions(categoryId, board.id);
           } else {
             await ensureUncategorizedItemPositions();
           }

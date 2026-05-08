@@ -11,23 +11,26 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useTheme } from "@shared/context/ThemeContext";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 import { HOME_TEXT } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 
 export default function WarehouseHeader({
-  title = "仓库",
+  title,
   onSearch,
   isEditing,
   onToggleEdit,
 }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const COLORS = theme.colors;
+  const displayTitle = title ?? t("warehouse.title", "仓库");
 
   return (
     <View style={s.row}>
       {/* 左侧标题 */}
-      <Text style={s.title}>{title}</Text>
+      <Text style={s.title}>{displayTitle}</Text>
 
       {/* 右侧操作区 */}
       <View style={s.actions}>

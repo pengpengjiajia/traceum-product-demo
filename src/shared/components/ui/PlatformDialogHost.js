@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { useLanguage } from "@shared/i18n";
 import {
   getPromptSubmitButton,
   registerPlatformDialogHost,
@@ -12,6 +13,7 @@ import DialogModal from "./DialogModal";
 
 function PromptDialog({ request, onClose }) {
   const ac = useAdaptiveColors("system");
+  const { t } = useLanguage();
   const [inputValue, setInputValue] = useState(request?.defaultValue || "");
 
   useEffect(() => {
@@ -91,7 +93,7 @@ function PromptDialog({ request, onClose }) {
                   },
                 ]}
               >
-                {button.text || "确定"}
+                {button.text || t("common.confirm", "确定")}
               </Text>
             </Bounceable>
           );
@@ -179,9 +181,15 @@ function ActionSheetDialog({ request, onClose }) {
 export default function PlatformDialogHost() {
   const [promptRequest, setPromptRequest] = useState(null);
   const [actionSheetRequest, setActionSheetRequest] = useState(null);
+  const { t } = useLanguage();
 
   useEffect(() => {
     return registerPlatformDialogHost({
+      getLabels: () => ({
+        cancel: t("common.cancel", "取消"),
+        confirm: t("common.confirm", "确定"),
+        operation: t("common.operation", "操作"),
+      }),
       showPrompt: (request) => {
         setPromptRequest(request);
       },
@@ -189,7 +197,7 @@ export default function PlatformDialogHost() {
         setActionSheetRequest(request);
       },
     });
-  }, []);
+  }, [t]);
 
   return (
     <>

@@ -1,4 +1,4 @@
-# 减熵 App — Release Closure Standard
+# Traceum — Release Closure Standard
 
 > 用途：定义“收尾 / 可发布 / 可提审”的唯一判断口径。任何模块完成、健康化完成、发布准备完成，都必须按本标准分层声明，禁止用局部通过替代全局发布结论。
 

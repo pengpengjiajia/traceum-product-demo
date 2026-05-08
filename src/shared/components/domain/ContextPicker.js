@@ -5,6 +5,7 @@ import BottomSheet from "@shared/components/ui/BottomSheet";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { RADIUS, SHADOW } from "@shared/theme";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "@shared/i18n";
 import { loadContextPickerData } from "./context-picker/contextPickerData";
 import ContextPickerContextMode from "./context-picker/ContextPickerContextMode";
 import ContextPickerItemMode from "./context-picker/ContextPickerItemMode";
@@ -36,12 +37,12 @@ const NODE_COLORS = {
   iconPrimary: PICKER_COLORS.icon1,
 };
 
-const getContextPickerTitle = (mode, targetType) => {
-  if (mode === "item") return "关联实体";
-  if (targetType === "action") return "关联项目";
-  if (targetType === "project") return "关联长期目标";
-  if (targetType === "link_action") return "选择关联行动";
-  return "选择关联";
+const getContextPickerTitle = (mode, targetType, t) => {
+  if (mode === "item") return t("planning.detail.linkedEntities", "关联实体");
+  if (targetType === "action") return t("planning.detail.selectLinkedProject", "关联项目");
+  if (targetType === "project") return t("planning.detail.selectLinkedGoal", "关联长期目标");
+  if (targetType === "link_action") return t("planning.detail.selectLinkedAction", "选择关联行动");
+  return t("planning.detail.selectRelation", "选择关联");
 };
 
 const isSameContextSelection = (selectedId, itemId) => (
@@ -57,6 +58,7 @@ const ContextPicker = ({
   targetType = "action",
 }) => {
   const { height: windowHeight } = useWindowDimensions();
+  const { t } = useLanguage();
   const styles = useMemo(() => getStyles(PICKER_COLORS), []);
   const isPlanContextPicker =
     mode === "context" && (targetType === "action" || targetType === "project");
@@ -173,7 +175,7 @@ const ContextPicker = ({
     >
       <View style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>{getContextPickerTitle(mode, targetType)}</Text>
+          <Text style={styles.title}>{getContextPickerTitle(mode, targetType, t)}</Text>
           <ToolbarIconButton onPress={onClose} icon="close" color={PICKER_COLORS.text3} />
         </View>
 
@@ -195,7 +197,7 @@ const ContextPicker = ({
                     color={PICKER_COLORS.icon2}
                   />
                 </View>
-                <Text style={styles.itemTitle}>无关联</Text>
+                <Text style={styles.itemTitle}>{t("common.noRelation", "无关联")}</Text>
                 {selectedId === null ? (
                   <Ionicons
                     name="checkmark"
@@ -220,6 +222,7 @@ const ContextPicker = ({
               selectedId={selectedId}
               styles={styles}
               colors={NODE_COLORS}
+              t={t}
               onSelect={handleSelect}
             />
           ) : (

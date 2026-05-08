@@ -31,6 +31,7 @@ type ItemRow = SafeSelectRow & {
 type ThoughtRow = SafeSelectRow & {
   id: GraphIdValue;
   title?: string | null;
+  parent_id?: GraphIdValue;
 };
 
 type PlanRow = SafeSelectRow & {
@@ -47,12 +48,6 @@ type StageRow = SafeSelectRow & {
   plan_id?: GraphIdValue;
 };
 
-type CategoryRow = SafeSelectRow & {
-  id: GraphIdValue;
-  title?: string | null;
-  parent_id?: GraphIdValue;
-};
-
 type DbLinkRow = SafeSelectRow & {
   source_id?: GraphIdValue;
   target_id?: GraphIdValue;
@@ -64,7 +59,7 @@ type HabitItemRow = {
   item_id?: GraphIdValue;
 };
 
-type ItemCategoryRow = {
+type ItemRelationRow = {
   id?: GraphIdValue;
   category_id?: GraphIdValue;
   parent_id?: GraphIdValue;
@@ -202,6 +197,7 @@ export const mapThoughtNodes = (thoughts: ThoughtRow[]): GraphNode[] =>
     id: String(thought.id),
     title: thought.title,
     type: "thought",
+    parent_id: thought.parent_id ? String(thought.parent_id) : null,
     created_at: thought.created_at || null,
   }));
 
@@ -214,61 +210,6 @@ export const mapPlanNodes = (plans: PlanRow[]): GraphNode[] =>
     stage_id: plan.stage_id ? String(plan.stage_id) : null,
     created_at: plan.created_at || null,
   }));
-
-export const mapStageNodes = (stages: StageRow[]): GraphNode[] =>
-  stages.map((stage) => ({
-    id: String(stage.id),
-    title: stage.title || "未命名阶段",
-    type: "stage",
-    parent_id: String(stage.plan_id),
-    created_at: stage.created_at || null,
-  }));
-
-const normalizeCategoryParentId = (value: GraphIdValue) => {
-  if (!value || value === "null" || value === "undefined") {
-    return null;
-  }
-  return String(value);
-};
-
-export const mapCategoryNodes = (categories: CategoryRow[]): GraphNode[] => {
-  const categoryById = new Map(categories.map((category) => [String(category.id), category]));
-  const depthById = new Map<string, number>();
-
-  const resolveDepth = (categoryId: string, visiting = new Set<string>()): number => {
-    const cached = depthById.get(categoryId);
-    if (cached != null) {
-      return cached;
-    }
-    if (visiting.has(categoryId)) {
-      return 0;
-    }
-
-    visiting.add(categoryId);
-    const category = categoryById.get(categoryId);
-    const parentId = normalizeCategoryParentId(category?.parent_id);
-    const depth = parentId && categoryById.has(parentId)
-      ? resolveDepth(parentId, visiting) + 1
-      : 0;
-    visiting.delete(categoryId);
-
-    const cappedDepth = Math.min(depth, 8);
-    depthById.set(categoryId, cappedDepth);
-    return cappedDepth;
-  };
-
-  return categories.map((category) => {
-    const id = String(category.id);
-    return {
-      id,
-      title: category.title,
-      type: "category",
-      parent_id: normalizeCategoryParentId(category.parent_id),
-      category_depth: resolveDepth(id),
-      created_at: category.created_at || null,
-    };
-  });
-};
 
 const isNonEmptyForeignId = (value: GraphIdValue) =>
   value && value !== "null" && value !== "undefined";
@@ -312,23 +253,29 @@ export const buildResolvedLinks = ({
   dbLinks,
   itemNodes,
   planNodes,
-  stageNodes,
-  categoryNodes,
+  stages,
   habitItems,
-  itemsWithCategory,
+  itemRelations,
 }: {
   allNodes: GraphNode[];
   dbLinks: DbLinkRow[];
   itemNodes: GraphNode[];
   planNodes: GraphNode[];
-  stageNodes: GraphNode[];
-  categoryNodes: GraphNode[];
+  stages: StageRow[];
   habitItems: HabitItemRow[];
-  itemsWithCategory: ItemCategoryRow[];
+  itemRelations: ItemRelationRow[];
 }): { resolvedLinks: GraphLink[]; connectionCountMap: Record<string, number> } => {
   const nodeIdSet = new Set(allNodes.map((node) => String(node.id)));
   const resolvedLinks: GraphLink[] = [];
   const linkSet = new Set();
+  const stageParentById = new Map<string, string>();
+
+  stages.forEach((stage) => {
+    if (!isNonEmptyForeignId(stage.id) || !isNonEmptyForeignId(stage.plan_id)) {
+      return;
+    }
+    stageParentById.set(String(stage.id), String(stage.plan_id));
+  });
 
   const addLink = (
     sourceId: GraphIdValue,
@@ -380,30 +327,14 @@ export const buildResolvedLinks = ({
   });
 
   planNodes.forEach((plan) => {
-    if (isNonEmptyForeignId(plan.parent_id)) {
-      if (plan.type === "project" && isNonEmptyForeignId(plan.stage_id)) {
-        return;
-      }
-      addLink(plan.parent_id, plan.id, {
+    const foldedParentId =
+      plan.type === "project" && isNonEmptyForeignId(plan.stage_id)
+        ? stageParentById.get(String(plan.stage_id)) || plan.parent_id
+        : plan.parent_id;
+
+    if (isNonEmptyForeignId(foldedParentId)) {
+      addLink(foldedParentId, plan.id, {
         relationKind: "plan_parent",
-        weight: 1.2,
-      });
-    }
-  });
-
-  stageNodes.forEach((stage) => {
-    if (isNonEmptyForeignId(stage.parent_id)) {
-      addLink(stage.parent_id, stage.id, {
-        relationKind: "stage_parent",
-        weight: 1.2,
-      });
-    }
-  });
-
-  planNodes.forEach((plan) => {
-    if (plan.type === "project" && isNonEmptyForeignId(plan.stage_id)) {
-      addLink(plan.stage_id, plan.id, {
-        relationKind: "stage_project",
         weight: 1.2,
       });
     }
@@ -416,22 +347,7 @@ export const buildResolvedLinks = ({
     }),
   );
 
-  categoryNodes.forEach((category) => {
-    if (isNonEmptyForeignId(category.parent_id)) {
-      addLink(category.parent_id, category.id, {
-        relationKind: "category_parent",
-        weight: 1.1,
-      });
-    }
-  });
-
-  itemsWithCategory.forEach((item) => {
-    if (item.category_id) {
-      addLink(item.category_id, item.id, {
-        relationKind: "item_category",
-        weight: 1,
-      });
-    }
+  itemRelations.forEach((item) => {
     if (item.parent_id) {
       addLink(item.parent_id, item.id, {
         relationKind: "item_parent",
@@ -454,17 +370,23 @@ export const buildAdjacencyMap = ({
   plans,
   stages,
   habitItems,
-  categories,
-  itemsWithCategory,
+  itemRelations,
 }: {
   dbLinks: DbLinkRow[];
   plans: PlanRow[];
   stages: StageRow[];
   habitItems: HabitItemRow[];
-  categories: CategoryRow[];
-  itemsWithCategory: ItemCategoryRow[];
+  itemRelations: ItemRelationRow[];
 }): Map<string, Set<string>> => {
   const adjacencyMap = new Map<string, Set<string>>();
+  const stageParentById = new Map<string, string>();
+
+  stages.forEach((stage) => {
+    if (!isNonEmptyForeignId(stage.id) || !isNonEmptyForeignId(stage.plan_id)) {
+      return;
+    }
+    stageParentById.set(String(stage.id), String(stage.plan_id));
+  });
 
   const addEdge = (sourceId: GraphIdValue, targetId: GraphIdValue) => {
     if (!sourceId || !targetId) {
@@ -487,31 +409,17 @@ export const buildAdjacencyMap = ({
 
   dbLinks.forEach((link) => addEdge(link.source_id, link.target_id));
   plans.forEach((plan) => {
-    if (isNonEmptyForeignId(plan.parent_id)) {
-      if (plan.type === "project" && isNonEmptyForeignId(plan.stage_id)) {
-        return;
-      }
-      addEdge(plan.parent_id, plan.id);
-    }
-    if (isNonEmptyForeignId(plan.stage_id)) {
-      addEdge(plan.stage_id, plan.id);
-    }
-  });
-  stages.forEach((stage) => {
-    if (stage.plan_id && stage.plan_id !== "null") {
-      addEdge(stage.plan_id, stage.id);
+    const foldedParentId =
+      plan.type === "project" && isNonEmptyForeignId(plan.stage_id)
+        ? stageParentById.get(String(plan.stage_id)) || plan.parent_id
+        : plan.parent_id;
+
+    if (isNonEmptyForeignId(foldedParentId)) {
+      addEdge(foldedParentId, plan.id);
     }
   });
   habitItems.forEach((habitItem) => addEdge(habitItem.habit_id, habitItem.item_id));
-  categories.forEach((category) => {
-    if (category.parent_id && category.parent_id !== "null") {
-      addEdge(category.parent_id, category.id);
-    }
-  });
-  itemsWithCategory.forEach((item) => {
-    if (item.category_id) {
-      addEdge(item.category_id, item.id);
-    }
+  itemRelations.forEach((item) => {
     if (item.parent_id) {
       addEdge(item.parent_id, item.id);
     }
@@ -573,12 +481,12 @@ export const hydrateConnectedNodes = async ({
     return [];
   }
 
-  const [thoughtRows, itemRows, planRows, stageRows, categoryRows] = await Promise.all([
+  const [thoughtRows, itemRows, planRows] = await Promise.all([
     selectRowsByIds<ThoughtRow>({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
-        `SELECT id, title FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`,
+        `SELECT id, title, parent_id FROM thoughts WHERE id IN (${placeholders}) AND deleted_at IS NULL AND COALESCE(type, 'thought') = 'thought' AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'`,
     }),
     selectRowsByIds<ItemRow>({
       db,
@@ -590,19 +498,7 @@ export const hydrateConnectedNodes = async ({
       db,
       ids: nodeIds,
       createSql: (placeholders) =>
-        `SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-    }),
-    selectRowsByIds<StageRow>({
-      db,
-      ids: nodeIds,
-      createSql: (placeholders) =>
-        `SELECT id, title FROM stages WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
-    }),
-    selectRowsByIds<CategoryRow>({
-      db,
-      ids: nodeIds,
-      createSql: (placeholders) =>
-        `SELECT id, title, parent_id FROM categories WHERE id IN (${placeholders}) AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
+        `SELECT id, title, type FROM plans WHERE id IN (${placeholders}) AND deleted_at IS NULL AND type IN ('goal', 'project', 'habit') AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'`,
     }),
   ]);
 
@@ -622,7 +518,12 @@ export const hydrateConnectedNodes = async ({
   };
 
   thoughtRows.forEach((row) =>
-    appendNode({ id: String(row.id), title: row.title || "无题", type: "thought" }),
+    appendNode({
+      id: String(row.id),
+      title: row.title || "无题",
+      type: "thought",
+      parent_id: row.parent_id ? String(row.parent_id) : null,
+    }),
   );
   itemRows.forEach((row) =>
     appendNode({ id: String(row.id), title: row.title, type: "item" }),
@@ -630,19 +531,6 @@ export const hydrateConnectedNodes = async ({
   planRows.forEach((row) =>
     appendNode({ id: String(row.id), title: row.title, type: row.type }),
   );
-  stageRows.forEach((row) =>
-    appendNode({ id: String(row.id), title: row.title || "未命名阶段", type: "stage" }),
-  );
-  categoryRows.forEach((row) => {
-    const parentId = normalizeCategoryParentId(row.parent_id);
-    appendNode({
-      id: String(row.id),
-      title: row.title,
-      type: "category",
-      parent_id: parentId,
-      category_depth: parentId ? 1 : 0,
-    });
-  });
 
   return nodes;
 };

@@ -207,7 +207,7 @@ export const removeItemFromBoard = async (itemId) => {
   }
 };
 
-export const ensureItemBoardPositions = async (categoryId) => {
+export const ensureItemBoardPositions = async (categoryId, boardId = null) => {
   try {
     const descendantIds = await collectDescendantCategoryIds(categoryId);
     const allCategoryIds = [categoryId, ...descendantIds];
@@ -232,10 +232,16 @@ export const ensureItemBoardPositions = async (categoryId) => {
     });
 
     for (const [catId, categoryItems] of Object.entries(itemsByCategory)) {
-      const group = await db.getFirstAsync(
-        "SELECT id, x, y, width, height FROM board_groups WHERE category_id = ?",
-        catId,
-      );
+      const group = boardId
+        ? await db.getFirstAsync(
+            "SELECT id, x, y, width, height FROM board_groups WHERE board_id = ? AND category_id = ?",
+            boardId,
+            catId,
+          )
+        : await db.getFirstAsync(
+            "SELECT id, x, y, width, height FROM board_groups WHERE category_id = ?",
+            catId,
+          );
       if (group) {
         const existingCount = await db.getFirstAsync(
           "SELECT COUNT(*) as cnt FROM items WHERE category_id = ? AND board_x IS NOT NULL AND board_y IS NOT NULL",
@@ -308,14 +314,16 @@ export const ensureSubcategoryGroups = async (boardId, parentCategoryId) => {
       categoryId,
     );
     for (const subcategory of subcategories) {
+      const groupSlotIndex = groupIndex;
+      groupIndex++;
       const existingGroup = await db.getFirstAsync(
         "SELECT id FROM board_groups WHERE board_id = ? AND category_id = ?",
         boardId,
         subcategory.id,
       );
       if (!existingGroup) {
-        const col = groupIndex % COLS;
-        const row = Math.floor(groupIndex / COLS);
+        const col = groupSlotIndex % COLS;
+        const row = Math.floor(groupSlotIndex / COLS);
         const groupX = START_X + col * (GROUP_W + GAP_X);
         const groupY = START_Y + row * (GROUP_H + GAP_Y);
         const groupId =
@@ -357,7 +365,6 @@ export const ensureSubcategoryGroups = async (boardId, parentCategoryId) => {
             );
           }
         }
-        groupIndex++;
       }
 
       await processCategory(subcategory.id);

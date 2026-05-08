@@ -83,14 +83,16 @@ focalCanvas = getCanvasPointFromPage(pageCenterX, pageCenterY)
 ```
 1. ensureBoardPositions(boardId)           — 想法卡片坐标
 2. ensureSubcategoryGroups(boardId, catId) — 为子分类创建分组框
-3. ensureItemBoardPositions(catId)          — 将无坐标实体放入匹配的分组框
+3. ensureItemBoardPositions(catId, boardId) — 将无坐标实体放入匹配的分组框
 4. loadAll()                               — 加载全部数据
 ```
 
 ### `ensureItemBoardPositions` 核心逻辑
 
 - 按 `category_id` 分组新实体
-- 查 `board_groups` 表找 `category_id` 匹配的分组框
+- 查 `board_groups` 表必须用 `board_id + category_id` 匹配当前白板分组框
 - 统计框内已有实体数 → 计算下一个网格位置
 - 框高不足时自动 `UPDATE board_groups SET height = ?`
 - 无匹配分组框 → 默认位置 `(1000, startY)`
+
+> 兼容铁律：旧数据库可能已有不带 `category_id` / `stage_id` 的 `board_groups` 表；`compatibilityColumns` 必须补齐这两个字段。否则有二级分类的仓库白板会在分组初始化时失败，只剩头部和空画布。

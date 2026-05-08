@@ -2,9 +2,10 @@ import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n";
 import ReviewRangeSelector from "./ReviewRangeSelector";
 
-const MAX_VISIBLE_BARS = 45;
+const MAX_VISIBLE_BARS = 90;
 
 const formatShortDate = (dateStr) => {
   if (!dateStr) return "";
@@ -32,8 +33,9 @@ export default function FocusTrendChart({
   activeRangeId,
   onRangeChange,
 }) {
+  const { t } = useLanguage();
   const trend = data || [];
-  const selected = trend.find((day) => day.date === selectedDate) || trend[trend.length - 1];
+  const selected = selectedDate ? trend.find((day) => day.date === selectedDate) : null;
   const totalRawMinutes = trend.reduce((sum, day) => sum + (day.minutes || 0), 0);
   const totalMinutes = formatMinutes(totalRawMinutes);
   const activeDays = trend.filter((day) => (day.minutes || 0) > 0).length;
@@ -72,6 +74,11 @@ export default function FocusTrendChart({
     return Math.round(total / trend.length);
   }, [trend]);
   const averageMinutes = formatMinutes(rangeAverage);
+  const selectedMinutes = selected ? formatMinutes(selected.minutes || 0) : null;
+  const primaryValue = selected ? selectedMinutes : averageMinutes;
+  const primaryLabel = selected
+    ? t("profile.focusTrend.selectedDayFocus", "当天专注")
+    : t("profile.focusTrend.dailyFocus", "日均专注");
 
   if (!trend.length && !rangeOptions?.length) return null;
 
@@ -92,13 +99,13 @@ export default function FocusTrendChart({
         <View style={styles.chartBlock}>
           <View style={styles.header}>
             <View style={styles.totalBlock}>
-              {averageMinutes ? (
+              {primaryValue ? (
                 <Text style={[styles.totalValue, { color: colors.primaryText }]}>
-                  {averageMinutes}
+                  {primaryValue}
                 </Text>
               ) : null}
               <Text style={[styles.totalLabel, { color: colors.secondaryText }]}>
-                日均专注
+                {primaryLabel}
               </Text>
             </View>
           </View>
@@ -106,14 +113,14 @@ export default function FocusTrendChart({
           <View style={[styles.chartRow, isDense && styles.chartRowDense]}>
             {chartData.map((day) => {
               const minutes = day.minutes || 0;
-              const isSelected = day.days?.some((item) => item.date === selected?.date);
+              const isSelected = selected ? day.days?.some((item) => item.date === selected.date) : false;
               const hasValue = minutes > 0;
               const height = hasValue ? Math.max((minutes / maxMinutes) * 72, 4) : 3;
 
               return (
                 <View key={day.key} style={styles.barSlot}>
                   <Bounceable
-                    onPress={() => onSelectDate?.(day.date)}
+                    onPress={() => onSelectDate?.(isSelected ? null : day.date)}
                     style={styles.barTouch}
                     hitSlop={{ top: 8, bottom: 8, left: 3, right: 3 }}
                     scaleTo={0.9}
@@ -148,7 +155,9 @@ export default function FocusTrendChart({
               {formatShortDate(trend[0]?.date)}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
-              {totalMinutes ? `总计 ${totalMinutes}` : ""}
+              {totalMinutes
+                ? t("profile.focusTrend.total", "总计 {{time}}", { time: totalMinutes })
+                : ""}
             </Text>
             <Text style={[styles.axisText, { color: colors.secondaryText }]}>
               {formatShortDate(trend[trend.length - 1]?.date)}

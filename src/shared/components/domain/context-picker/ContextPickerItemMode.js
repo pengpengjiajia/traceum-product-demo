@@ -2,6 +2,7 @@ import React from "react";
 import { Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { useLanguage } from "@shared/i18n/LanguageContext";
 
 const CategoryNode = ({
   node,
@@ -117,6 +118,12 @@ export default function ContextPickerItemMode({
   onToggleCategory,
   onSelectItem,
 }) {
+  const { t } = useLanguage();
+  const inboxTitle = `${t("domain.inbox", "收件箱")} (${t(
+    "domain.categories.uncategorized",
+    "未分类",
+  )})`;
+
   return (
     <View>
       {inboxItems.length > 0 ? (
@@ -125,7 +132,7 @@ export default function ContextPickerItemMode({
             <View style={[styles.iconBox, styles.neutralIconBox]}>
               <Ionicons name="inbox" size={16} color={colors.iconPrimary} />
             </View>
-            <Text style={styles.visionTitle}>收件箱 (未分类)</Text>
+            <Text style={styles.visionTitle}>{inboxTitle}</Text>
           </View>
           {inboxItems.map((item) => (
             <Bounceable
