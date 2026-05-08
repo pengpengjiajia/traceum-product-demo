@@ -95,6 +95,7 @@
 - `device-smoke:schedule-pull-up-threshold-return` — planned
 - `device-smoke:schedule-check-in-overdue-actions` — planned
 - `device-smoke:schedule-event-time-update` — planned
+- `device-smoke:schedule-action-image-preview` — planned
 - `device-smoke:schedule-threshold-double-haptic` — planned
 - `device-smoke:sediment-action-sheet` — planned
 - `device-smoke:shared-plan-navigation-open-detail` — planned

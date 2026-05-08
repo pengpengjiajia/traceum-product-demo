@@ -226,6 +226,7 @@
 | `ACTION_DETAIL_LOAD_STATE` | ActionDetailModal | 加载颜色标签 / 详情 / 记录 | read |
 | `SCHEDULE_CHECK_IN_AND_OVERDUE_ACTIONS` | Schedule | 打卡 / 完成量 / 顺延 / 放弃 / 实际投入 | writes |
 | `SCHEDULE_EVENT_TIME_UPDATE` | Schedule | 时间轴拖拽改时间确认 | writes |
+| `SCHEDULE_ACTION_IMAGE_PREVIEW` | Schedule | 当下行动图片缩略图预览 | none |
 | `WHITEBOARD_SELECTION_REMOVE_FROM_BOARD` | Whiteboard | 删除选中卡片 | projection |
 | `WAREHOUSE_MOVE_ITEM_TO_CATEGORY` | Warehouse | 移动实体到分类 / 子分类 | writes |
 | `WAREHOUSE_CATEGORY_OPEN_WHITEBOARD` | Warehouse | 当前分类再次点击打开白板 | projection |

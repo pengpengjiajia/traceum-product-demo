@@ -31,7 +31,7 @@ const ProjectActionRow = ({ action, styles, onPress }) => {
       {overdue ? (
         <View style={styles.projectActionOverdueBadge}>
           <Text style={styles.projectActionOverdueText}>
-            {t("planning.status.overdue", "逾期")}
+            {t("planning.status.ended", "已结束")}
           </Text>
         </View>
       ) : null}
