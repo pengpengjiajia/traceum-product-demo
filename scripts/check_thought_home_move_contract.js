@@ -15,6 +15,12 @@ const {
 
 const failures = [];
 
+const requireAnyInSource = (source, snippets, label) => {
+  if (!snippets.some((snippet) => source.includes(snippet))) {
+    failures.push(label);
+  }
+};
+
 const thoughtsScreenSource = readSource("src/features/Thought/screens/ThoughtsScreen.js");
 const thoughtsMasonrySource = readSource("src/features/Thought/components/ThoughtsMasonry.js");
 const actionsSource = readSource("src/features/Thought/hooks/useThoughtsScreenActions.js");
@@ -278,7 +284,6 @@ requireNotInSource(
 
 [
   'name={isMoveMode ? "checkmark" : "folder-open-outline"}',
-  '{isMoveMode ? "确定" : "移动"}',
   "const canMove = hasSelection && (!isMoveMode || isMoveReady);",
   "canCreatePileProp ?? selectedCount >= 2",
 ].forEach((snippet) =>
@@ -288,6 +293,15 @@ requireNotInSource(
     snippet,
     `Thought move edit bar contract missing snippet: ${snippet}`,
   ),
+);
+
+requireAnyInSource(
+  editBarSource,
+  [
+    '{isMoveMode ? "确定" : "移动"}',
+    '{isMoveMode ? t("common.confirm", "确定") : t("common.move", "移动")}',
+  ],
+  'Thought move edit bar contract missing moveMode-controlled copy: "确定" / "移动"',
 );
 
 [

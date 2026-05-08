@@ -15,6 +15,12 @@ const {
 
 const failures = [];
 
+const requireAnyInSource = (source, snippets, label) => {
+  if (!snippets.some((snippet) => source.includes(snippet))) {
+    failures.push(label);
+  }
+};
+
 const bulkActionsSource = readSource("src/features/Warehouse/hooks/useWarehouseBulkActions.js");
 const sharedMoveSource = readSource("src/shared/hooks/useSelectionMoveTarget.js");
 const homeScreenSource = readSource("src/features/Warehouse/screens/HomeScreen.js");
@@ -73,7 +79,6 @@ requireInSource(
 
 [
   'name={isMoveMode ? "checkmark" : "folder-open-outline"}',
-  '{isMoveMode ? "确定" : "移动"}',
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -81,6 +86,15 @@ requireInSource(
     snippet,
     `Warehouse move edit bar must show confirm state in moveMode: ${snippet}`,
   ),
+);
+
+requireAnyInSource(
+  editBarSource,
+  [
+    '{isMoveMode ? "确定" : "移动"}',
+    '{isMoveMode ? t("common.confirm", "确定") : t("common.move", "移动")}',
+  ],
+  'Warehouse move edit bar must show moveMode-controlled copy: "确定" / "移动"',
 );
 
 [

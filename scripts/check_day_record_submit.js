@@ -7,6 +7,12 @@ const {
 
 const failures = [];
 
+const requireAnyInSource = (source, snippets, label) => {
+  if (!snippets.some((snippet) => source.includes(snippet))) {
+    failures.push(label);
+  }
+};
+
 const dayRecordCardSource = readSource("src/features/Schedule/components/DayRecordCard.js");
 const dayRecordHeaderSource = readSource(
   "src/features/Schedule/components/day-record/DayRecordHeader.js",
@@ -81,7 +87,6 @@ const thoughtsFocusRefreshSource = readSource(
   "onClose?.();",
   "hasMeaningfulMarkdownContent(localContent)",
   "onCommit={handleCommitAndClose}",
-  "placeholder=\"此刻想记点什么…\"",
   "enabled",
 ].forEach((snippet) =>
   requireInSource(
@@ -90,6 +95,15 @@ const thoughtsFocusRefreshSource = readSource(
     snippet,
     `DayRecord submit contract missing snippet: ${snippet}`,
   ),
+);
+
+requireAnyInSource(
+  dayRecordCardSource,
+  [
+    'placeholder="此刻想记点什么…"',
+    'placeholder={t("schedule.dayRecord.placeholder", "此刻想记点什么…")}',
+  ],
+  'DayRecord submit contract missing i18n placeholder fallback: "此刻想记点什么…"',
 );
 
 [
@@ -201,7 +215,6 @@ requireNotInSource(
   "setKeyboardVisible(false);",
   "const handleEditorFocus = useCallback(",
   "setKeyboardVisible(true);",
-  'title: selectedDateRef.current || "日记"',
   "const [isDiaryEditing, setIsDiaryEditing]",
   "markdownToStyledChildren(localContent, \"none\", true)",
   "skipUnmountFlushRef.current = true;",
@@ -212,6 +225,15 @@ requireNotInSource(
     snippet,
     `DayRecord diary state contract missing snippet: ${snippet}`,
   ),
+);
+
+requireAnyInSource(
+  dayRecordDiaryStateSource,
+  [
+    'title: selectedDateRef.current || "日记"',
+    'title: selectedDateRef.current || t("domain.nodeTypes.diary", "日记")',
+  ],
+  'DayRecord diary state contract missing i18n title fallback: "日记"',
 );
 
 [
