@@ -28,7 +28,13 @@ const PLANNING_LAYOUT = {
 } as const;
 
 const CURRENT_PLAN_FILTER_SQL = `
-      AND (status IS NULL OR status NOT IN ('done','farewell'))
+      AND (
+        status IS NULL
+        OR (
+          status != 'farewell'
+          AND NOT (status = 'done' AND end_date IS NOT NULL AND end_date != '' AND end_date < ?)
+        )
+      )
       AND (start_date IS NULL OR start_date = '' OR start_date <= ?)
       AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
 `;
@@ -38,7 +44,12 @@ const CURRENT_STAGE_FILTER_SQL = `
       AND (end_date IS NULL OR end_date = '' OR end_date >= ?)
 `;
 
-const getCurrentFilterParams = (): [string, string] => {
+const getPlanFilterParams = (): [string, string, string] => {
+  const today = getTodayDate();
+  return [today, today, today];
+};
+
+const getStageFilterParams = (): [string, string] => {
   const today = getTodayDate();
   return [today, today];
 };
@@ -54,7 +65,7 @@ const getGoalStages = async (goalId: string): Promise<StageTitleRow[]> =>
         ${CURRENT_STAGE_FILTER_SQL}
       ORDER BY sort_order ASC, created_at ASC`,
     goalId,
-    ...getCurrentFilterParams(),
+    ...getStageFilterParams(),
   )) as StageTitleRow[];
 
 const getStageProjects = async (stageId: string): Promise<PlanIdRow[]> =>
@@ -67,22 +78,46 @@ const getStageProjects = async (stageId: string): Promise<PlanIdRow[]> =>
         ${CURRENT_PLAN_FILTER_SQL}
       ORDER BY created_at ASC`,
     stageId,
-    ...getCurrentFilterParams(),
+    ...getPlanFilterParams(),
   )) as PlanIdRow[];
 
-const getOrphanProjects = async (goalId: string): Promise<PlanIdRow[]> =>
-  (await db.getAllAsync(
+const getOrphanProjects = async (
+  goalId: string,
+  coveredStageIds: string[] = [],
+): Promise<PlanIdRow[]> => {
+  // Projects whose stage_id is NULL/empty OR whose stage was already
+  // filtered out (expired / completed / deleted) and thus not covered
+  // by the active-stage loop. This mirrors the panorama's fallback
+  // behavior that routes such projects to primaryStage or looseChildren.
+  if (coveredStageIds.length === 0) {
+    return (await db.getAllAsync(
+      `SELECT id
+         FROM plans
+        WHERE parent_id = ?
+          AND type = 'project'
+          AND deleted_at IS NULL
+          ${CURRENT_PLAN_FILTER_SQL}
+        ORDER BY created_at ASC`,
+      goalId,
+      ...getPlanFilterParams(),
+    )) as PlanIdRow[];
+  }
+
+  const placeholders = coveredStageIds.map(() => "?").join(",");
+  return (await db.getAllAsync(
     `SELECT id
        FROM plans
       WHERE parent_id = ?
         AND type = 'project'
         AND deleted_at IS NULL
-        AND (stage_id IS NULL OR stage_id = '')
+        AND (stage_id IS NULL OR stage_id = '' OR stage_id NOT IN (${placeholders}))
         ${CURRENT_PLAN_FILTER_SQL}
       ORDER BY created_at ASC`,
     goalId,
-    ...getCurrentFilterParams(),
+    ...coveredStageIds,
+    ...getPlanFilterParams(),
   )) as PlanIdRow[];
+};
 
 const ensurePlanningCardProjection = async (
   boardId: string,
@@ -244,7 +279,9 @@ export const ensurePlanningBoardLayout = async (
         }
       }
 
-      const orphanProjects = await getOrphanProjects(goal.id);
+      const coveredStageIds = stages.map((s) => s.id);
+
+      const orphanProjects = await getOrphanProjects(goal.id, coveredStageIds);
       const orphanX =
         PLANNING_LAYOUT.stageStartX +
         visibleStageIndex *

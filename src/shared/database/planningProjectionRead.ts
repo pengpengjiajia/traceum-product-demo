@@ -13,14 +13,20 @@ import type {
 const GOAL_FALLBACK_X = 900;
 const GOAL_FALLBACK_Y = 900;
 const CURRENT_PLAN_FILTER_SQL = `
-         AND (p.status IS NULL OR p.status NOT IN ('done','farewell'))
+         AND (
+           p.status IS NULL
+           OR (
+             p.status != 'farewell'
+             AND NOT (p.status = 'done' AND p.end_date IS NOT NULL AND p.end_date != '' AND p.end_date < ?)
+           )
+         )
          AND (p.start_date IS NULL OR p.start_date = '' OR p.start_date <= ?)
          AND (p.end_date IS NULL OR p.end_date = '' OR p.end_date >= ?)
 `;
 
-const getCurrentPlanFilterParams = (): [string, string] => {
+const getCurrentPlanFilterParams = (): [string, string, string] => {
   const today = getTodayDate();
-  return [today, today];
+  return [today, today, today];
 };
 
 const normalizeGoalProjection = (
