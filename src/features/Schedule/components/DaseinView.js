@@ -43,6 +43,12 @@ import {
   getActionStartTime,
   hasActionTimeAnchor,
 } from "../utils/actionTime";
+import {
+  saveActionMomentThought,
+  deleteEmptyActionMomentThought,
+  getExistingActionMomentThought,
+  hasMeaningfulMarkdownContent,
+} from "@shared/database";
 
 const EN_MONTH_NAMES = [
   "Jan",
@@ -110,6 +116,7 @@ const DaseinView = ({
     linkedThoughts,
     setShowPilePicker,
     focusMinutes,
+    focusMinutesByPlan,
     focusDisplay,
     todayDiary,
     todayThoughts,
@@ -147,6 +154,7 @@ const DaseinView = ({
     todayMoments,
     handleViewMoment,
     actionThoughtsMap,
+    loadActionThoughts,
     handleThoughtPress,
     showFocusTimer,
     durationPickerVisible,
@@ -178,6 +186,90 @@ const DaseinView = ({
   const handleToggleDaseinView = useCallback(() => {
     setIsDaseinView((v) => !v);
   }, []);
+
+  // ── 行动记录模式（单一真相源 → 此处持有）──
+  const [recordMode, setRecordMode] = useState("idle"); // 'idle' | 'recording'
+  const enterRecordMode = useCallback(() => {
+    if (selectedDate > todayStr) return; // 未来日期禁止
+    if (isDaseinView) setIsDaseinView(false); // 朝向→当下
+    setRecordMode("recording");
+  }, [selectedDate, todayStr, isDaseinView]);
+  const exitRecordMode = useCallback(() => setRecordMode("idle"), []);
+
+  // ── 行动记录导航：recording 模式下点击行动卡 → BioDetail（日记编辑器）──
+  // 同天同行动复用唯一 thought（lazy 创建：只查不建，首次保存时才 INSERT）
+  const handleActionRecord = useCallback(
+    async (action) => {
+      exitRecordMode();
+
+      // 查询当天是否已有 action_moment thought
+      const existing = await getExistingActionMomentThought(
+        action.id,
+        selectedDate,
+      );
+
+      const autoTitle = `${selectedDate} ${action.title || ""}`.trim();
+
+      // 已有 → 带 id 打开（复用）；没有 → 不带 id 打开（lazy create on save）
+      const bioItem = existing
+        ? {
+          id: existing.id,
+          title: existing.title,
+          content: existing.content,
+          images: existing.images,
+          date: existing.date,
+          type: "thought",
+        }
+        : { type: "thought", date: selectedDate };
+
+      navigation.navigate("BioDetail", {
+        bioItem,
+        onSave: async (newBioItem) => {
+          // 业务空判断：action_moment 标题不算内容
+          const hasContent =
+            hasMeaningfulMarkdownContent(newBioItem.content) ||
+            (newBioItem.images && newBioItem.images.length > 0);
+          if (!hasContent) {
+            if (newBioItem.id) {
+              await deleteEmptyActionMomentThought(newBioItem.id);
+            }
+            loadActionThoughts();
+            return null;
+          }
+          const thoughtId = await saveActionMomentThought({
+            actionId: action.id,
+            dateStr: selectedDate,
+            title: newBioItem.title || autoTitle,
+            content: newBioItem.content,
+            images: newBioItem.images,
+            thoughtId: newBioItem.id || null,
+          });
+          loadActionThoughts();
+          return thoughtId;
+        },
+        onEmptySave: async (thoughtId) => {
+          await deleteEmptyActionMomentThought(thoughtId);
+          loadActionThoughts();
+        },
+        defaultTitle: existing ? undefined : autoTitle,
+      });
+    },
+    [exitRecordMode, navigation, selectedDate, loadActionThoughts],
+  );
+
+  // ── 专注完成后：刷新数据 + 若用户选择记录则导航到日记本 ──
+  const handleFocusCompleteWithRecord = useCallback(
+    (result = {}) => {
+      handleFocusComplete(result);
+      const { wantsRecord } = result;
+      if (!wantsRecord) return;
+      // 延迟一帧确保 FocusTimer resetAndClose 已执行
+      setTimeout(() => {
+        handleDiaryPress();
+      }, 100);
+    },
+    [handleFocusComplete, handleDiaryPress],
+  );
 
   // ── 每分钟更新的时间字符串（驱动时间指针移动）──
   const [nowStr, setNowStr] = useState(() => {
@@ -212,7 +304,7 @@ const DaseinView = ({
     settingsOpen,
     settingsPeekAnim,
     handleCloseSettings,
-    pullDownPan,
+    overlayPanGesture,
     handleScroll,
     handleScrollEndDrag,
     handleScrollLayout,
@@ -224,6 +316,7 @@ const DaseinView = ({
     tabBarVis,
     onScrollLock: handleScrollLock,
     navigation,
+    disabled: recordMode === "recording",
   });
 
   // ── 日期上下文标题：非今天时展示所选日期 ──
@@ -310,23 +403,28 @@ const DaseinView = ({
   );
 
   const renderAction = useCallback(
-    (action, anchorProps = {}) => (
-      <ActionRow
-        key={action.id}
-        action={action}
-        onPress={onOpenPlanDetail}
-        onCheckIn={handleCheckIn}
-        onEnergyFill={handleEnergyFill}
-        calcDuration={calcDuration}
-        selectedDate={selectedDate}
-        onScrollLock={handleScrollLock}
-        onCancelCheckIn={handleCancelCheckIn}
-        isCurrent={isCurrentTimedAction(action)}
-        linkedThoughts={actionThoughtsMap?.[action.id] || []}
-        {...anchorProps}
-      />
-    ),
+    (action, anchorProps = {}) => {
+      console.log('[DIARY-DEBUG] renderAction recordMode:', recordMode, 'action:', action.id);
+      return (
+        <ActionRow
+          key={action.id}
+          action={action}
+          onPress={recordMode === "recording" ? handleActionRecord : onOpenPlanDetail}
+          onCheckIn={handleCheckIn}
+          onEnergyFill={handleEnergyFill}
+          calcDuration={calcDuration}
+          selectedDate={selectedDate}
+          onScrollLock={handleScrollLock}
+          onCancelCheckIn={handleCancelCheckIn}
+          isCurrent={isCurrentTimedAction(action)}
+          linkedThoughts={actionThoughtsMap?.[action.id] || []}
+          {...anchorProps}
+        />
+      );
+    },
     [
+      recordMode,
+      handleActionRecord,
       onOpenPlanDetail,
       handleCheckIn,
       handleEnergyFill,
@@ -339,6 +437,15 @@ const DaseinView = ({
     ],
   );
 
+  // ── 页面失焦时退出记录模式 ──
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        setRecordMode((m) => (m === "recording" ? "idle" : m));
+      };
+    }, []),
+  );
+
   // =============================================
   // 主渲染
   // =============================================
@@ -349,7 +456,7 @@ const DaseinView = ({
         styles={styles}
         scrollViewRef={scrollViewRef}
         scrollEnabled={scrollEnabled}
-        pullDownPan={pullDownPan}
+        overlayPanGesture={overlayPanGesture}
         handleScroll={handleScroll}
         handleScrollEndDrag={handleScrollEndDrag}
         handleScrollLayout={handleScrollLayout}
@@ -369,6 +476,7 @@ const DaseinView = ({
         diaryHintText={diaryHintText}
         focusDisplay={focusDisplay}
         actionThoughtsMap={actionThoughtsMap}
+        focusMinutesByPlan={focusMinutesByPlan}
         onOpenPlanDetail={onOpenPlanDetail}
         handleEnergyFill={handleEnergyFill}
         calcDuration={calcDuration}
@@ -382,9 +490,13 @@ const DaseinView = ({
         handlePileSettings={handlePileSettings}
         isDaseinView={isDaseinView}
         handleToggleDaseinView={handleToggleDaseinView}
+        recordMode={recordMode}
+        enterRecordMode={enterRecordMode}
+        exitRecordMode={exitRecordMode}
         todayMoments={todayMoments}
         handleViewMoment={handleViewMoment}
         renderAction={renderAction}
+
       />
 
       {/* ====== 专注计时器 Modal ====== */}
@@ -393,7 +505,7 @@ const DaseinView = ({
         onClose={handleCloseFocusTimer}
         actions={unifiedActions}
         onCheckIn={onCheckIn}
-        onComplete={handleFocusComplete}
+        onComplete={handleFocusCompleteWithRecord}
       />
 
       {/* ====== ⚠️ 关系图谱覆盖层 — 跟手交互，勿修改（见 gesture-principles.md）====== */}

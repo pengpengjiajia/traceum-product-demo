@@ -11,6 +11,9 @@ import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import SchedulePlanPeriodSection from "../SchedulePlanPeriodSection";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
 import ProjectActionRow from "./ProjectActionRow";
+import { getTodayDate } from "@shared/utils/date";
+
+const ENDED_STATUSES = new Set(["done", "farewell", "completed"]);
 
 const normalizePreviewText = (value) => {
   if (typeof value !== "string") {
@@ -246,16 +249,52 @@ const ProjectDetailBody = ({ detail }) => {
           style={[styles.emptyContainer, { paddingHorizontal: 0 }]}
           titleStyle={[styles.emptyText, { marginTop: 0 }]}
         />
-      ) : (
-        actions.map((item) => (
-          <ProjectActionRow
-            key={item.id}
-            action={item}
-            styles={styles}
-            onPress={() => onOpenHabit && onOpenHabit(item)}
-          />
-        ))
-      )}
+      ) : (() => {
+        const today = getTodayDate();
+        const activeActions = [];
+        const endedActions = [];
+        actions.forEach((item) => {
+          const endDate = item.end_date ? String(item.end_date).trim() : "";
+          const isEnded = endDate && endDate < today && !ENDED_STATUSES.has(item.status);
+          if (isEnded) {
+            endedActions.push(item);
+          } else {
+            activeActions.push(item);
+          }
+        });
+        return (
+          <>
+            {activeActions.map((item) => (
+              <ProjectActionRow
+                key={item.id}
+                action={item}
+                styles={styles}
+                onPress={() => onOpenHabit && onOpenHabit(item)}
+              />
+            ))}
+            {endedActions.length > 0 && (
+              <>
+                <View style={styles.endedActionsDivider}>
+                  <Text style={styles.endedActionsLabel}>
+                    {t("planning.detail.endedActions", "已结束")}
+                  </Text>
+                  <Text style={styles.endedActionsCount}>
+                    {endedActions.length}
+                  </Text>
+                </View>
+                {endedActions.map((item) => (
+                  <ProjectActionRow
+                    key={item.id}
+                    action={item}
+                    styles={styles}
+                    onPress={() => onOpenHabit && onOpenHabit(item)}
+                  />
+                ))}
+              </>
+            )}
+          </>
+        );
+      })()}
     </ScheduleCenteredDetailCard>
   );
 };

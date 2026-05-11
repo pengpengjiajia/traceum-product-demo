@@ -4,7 +4,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { useLanguage } from "@shared/i18n";
-import { HOME_TEXT, READING } from "@shared/theme";
+import { HOME_TEXT, READING , S } from "@shared/theme";
 import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 import HabitLogsSection from "./HabitLogsSection";
 import NotesList from "./NotesList";
@@ -145,11 +145,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderWidth: 1,
     borderColor: "#EEE",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
+    ...S("#000", 0, 1, 2, 0.05),
+    elevation: 0,
   },
   mentionCardRow: {
     flexDirection: "row",

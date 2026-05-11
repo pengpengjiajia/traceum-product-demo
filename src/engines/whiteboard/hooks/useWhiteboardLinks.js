@@ -191,5 +191,6 @@ export default function useWhiteboardLinks({
         handleEditLabel,
         getLinkType,
         bestPorts,
+        scheduleLinksVersionUpdate,
     };
 }

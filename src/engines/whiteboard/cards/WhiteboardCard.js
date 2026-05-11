@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     cardOuter: {
         position: "absolute", width: CARD_W, minHeight: CARD_H_MIN,
         borderRadius: WHITEBOARD_CARD_RADIUS,
-        elevation: 4,
+        elevation: 0,
     },
     // 内层：overflow:hidden，裁切 BlurView
     cardInner: {

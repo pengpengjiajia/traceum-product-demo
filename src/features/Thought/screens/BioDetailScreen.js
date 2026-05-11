@@ -25,6 +25,7 @@ import {
   getThought,
   updateItem as updateItemDB,
 } from "@shared/database";
+import { getActionMomentThoughtsByDate } from "@shared/database/thoughts/thoughtActionLinks";
 
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 const INLINE_IMAGE_DELETE_ALERT_DELAY_MS = 160;
@@ -107,6 +108,7 @@ export default function BioDetailScreen({ route, navigation }) {
   const {
     bioItem,
     onSave,
+    onEmptySave,
     onDelete,
     linkedEntity,
     defaultTitle,
@@ -176,6 +178,7 @@ export default function BioDetailScreen({ route, navigation }) {
   } = useBioEditor({
     bioItem,
     onSave,
+    onEmptySave,
     onDelete,
     linkedEntity,
     defaultTitle,
@@ -184,6 +187,29 @@ export default function BioDetailScreen({ route, navigation }) {
     navigation,
     readOnly,
   });
+
+  // ── Diary action moments ──
+  const isDiary = bioItem?.type === "diary";
+  const diaryDate = isDiary ? bioItem?.date : null;
+  const [actionMoments, setActionMoments] = useState([]);
+
+  useEffect(() => {
+    if (!diaryDate) {
+      setActionMoments([]);
+      return;
+    }
+    (async () => {
+      try {
+        const map = await getActionMomentThoughtsByDate(diaryDate);
+        // Flatten: map is { [actionId]: [momentObj, ...] }
+        const flat = Object.values(map).flat();
+        setActionMoments(flat);
+      } catch (e) {
+        console.error("loadActionMoments failed:", e);
+        setActionMoments([]);
+      }
+    })();
+  }, [diaryDate]);
 
   // 监听键盘显示/隐藏
   useEffect(() => {
@@ -630,6 +656,8 @@ export default function BioDetailScreen({ route, navigation }) {
           pickInlineImage={pickInlineImage}
           removeImage={removeImage}
           onScroll={handleBodyScroll}
+          actionMoments={actionMoments}
+          momentDate={diaryDate}
         />
       </KeyboardAvoidingView>
 

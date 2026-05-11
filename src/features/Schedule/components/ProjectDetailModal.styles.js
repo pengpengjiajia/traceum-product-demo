@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { SHADOW } from "@shared/theme";
+import { SHADOW, S } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -39,10 +39,7 @@ export const getStyles = (ac) =>
       backgroundColor: ac.cardBg,
       borderRadius: 20,
       marginBottom: 0,
-      shadowColor: ac.shadow,
-      shadowOffset: SHADOW.light.shadowOffset,
-      shadowOpacity: SHADOW.light.shadowOpacity,
-      shadowRadius: SHADOW.light.shadowRadius,
+      ...S(ac.shadow, 0, 0, 8, 0.06),
       elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
@@ -112,8 +109,7 @@ export const getStyles = (ac) =>
     timeBadge: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
     timeBadgeText: SCHEDULE_DETAIL_TEXT.caption,
     divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: ac.cardBorder,
+      height: 0,
       marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
     },
     sectionLabel: { ...SCHEDULE_DETAIL_TEXT.captionStrong, color: ac.text3 },
@@ -170,10 +166,7 @@ export const getStyles = (ac) =>
       backgroundColor: ac.cardBg,
       borderRadius: 20,
       marginBottom: SCHEDULE_DETAIL_CARD_SPACING.itemGap,
-      shadowColor: ac.shadow,
-      shadowOffset: SHADOW.light.shadowOffset,
-      shadowOpacity: SHADOW.light.shadowOpacity,
-      shadowRadius: SHADOW.light.shadowRadius,
+      ...S(ac.shadow, 0, 0, 8, 0.06),
       elevation: SHADOW.light.elevation,
     },
     projectActionRowContent: {
@@ -199,6 +192,24 @@ export const getStyles = (ac) =>
     projectActionOverdueText: {
       ...SCHEDULE_DETAIL_TEXT.caption,
       color: "#D64B40",
+    },
+    endedActionsDivider: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 8,
+      marginBottom: 4,
+      paddingVertical: 6,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: ac.cardBorder,
+    },
+    endedActionsLabel: {
+      ...SCHEDULE_DETAIL_TEXT.captionStrong,
+      color: ac.text3,
+    },
+    endedActionsCount: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
     },
     editModalOverlay: {
       flex: 1,

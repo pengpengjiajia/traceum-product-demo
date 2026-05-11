@@ -31,17 +31,17 @@ function HeaderTitle({ titleFade, titleText, color, isContextTitle = false }) {
   );
 }
 
-function AnimatedDiaryIcon({ isDiaryView, titleColor }) {
-  const diaryIconProgress = useRef(new Animated.Value(isDiaryView ? 1 : 0)).current;
+function AnimatedDiaryIcon({ active, titleColor }) {
+  const diaryIconProgress = useRef(new Animated.Value(active ? 1 : 0)).current;
 
   useEffect(() => {
     Animated.timing(diaryIconProgress, {
-      toValue: isDiaryView ? 1 : 0,
-      duration: isDiaryView ? DIARY_ICON_ACTIVE_DURATION : DIARY_ICON_IDLE_DURATION,
+      toValue: active ? 1 : 0,
+      duration: active ? DIARY_ICON_ACTIVE_DURATION : DIARY_ICON_IDLE_DURATION,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [diaryIconProgress, isDiaryView]);
+  }, [diaryIconProgress, active]);
 
   const idleOpacity = diaryIconProgress.interpolate({
     inputRange: [0, 1],
@@ -152,6 +152,8 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
   isDaseinView,
   openDiaryTab,
   isDiaryView,
+  recordMode,
+  onEnterRecordMode,
   focusDisplay = "0m",
   onNavigatePlanning,
 }) {
@@ -214,11 +216,17 @@ const TidalFlowHeader = React.memo(function TidalFlowHeader({
       {!isDaseinView || hasContextTitle ? (
         <View style={styles.tidalHeaderRight}>
           <Bounceable
-            onPress={openDiaryTab}
+            onPress={() => {
+              if (recordMode !== 'recording') {
+                onEnterRecordMode?.();
+              } else {
+                openDiaryTab();
+              }
+            }}
             style={styles.tidalHeaderIconButton}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <AnimatedDiaryIcon isDiaryView={isDiaryView} titleColor={titleColor} />
+            <AnimatedDiaryIcon active={isDiaryView || recordMode === 'recording'} titleColor={titleColor} />
           </Bounceable>
         </View>
       ) : (

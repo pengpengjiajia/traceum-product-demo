@@ -17,13 +17,14 @@ import styles, {
 import InlineIconButton from "@shared/components/ui/InlineIconButton";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useLanguage } from "@shared/i18n";
+import { isAndroid } from "@shared/platform/platformCapabilities";
 import { COLOR, GLASS, PILL, SHADOW } from "@shared/theme";
 import {
   getWarehouseStatusHint,
   getWarehouseStatusLabel,
 } from "../utils/displayLabels";
 
-const BTN_R = 20;
+const BTN_R = isAndroid ? 16 : 20;
 // 白底可见方案（GlassCard 内部白底环境）：
 //   未选中 = iOS 系统灰 10%（可见的灰调）
 //   选中   = 近不透明白 + 深黑阴影（浮起来的白卡）
@@ -43,11 +44,11 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
 
   const shadowOpacity = glowAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [SHADOW.medium.shadowOpacity, 0.18],
+    outputRange: [0.06, 0.18],
   });
   const shadowRadius = glowAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [SHADOW.medium.shadowRadius, 10],
+    outputRange: [3, 10],
   });
   const shadowColor = SEL_SHD;
   const bgColor = glowAnim.interpolate({
@@ -92,29 +93,29 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
   const blurIntensity = isDark ? GLASS.blurIntensityDark : GLASS.blurIntensityLight;
   const blurTint = isDark ? GLASS.tintDark : GLASS.tintLight;
 
-  return (
-    <Animated.View
-      style={{
-        flex: 1,
-        borderRadius: BTN_R,
-        borderCurve: "continuous",
-        shadowColor,
-        shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: Animated.multiply(shadowOpacity, 0.3),
-        shadowRadius: Animated.multiply(shadowRadius, 2.5),
-      }}
-    >
-      <Animated.View
-        style={{
-          flex: 1,
-          borderRadius: BTN_R,
-          borderCurve: "continuous",
-          shadowColor,
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: Animated.multiply(shadowOpacity, 0.4),
-          shadowRadius: Animated.multiply(shadowRadius, 1.2),
-        }}
-      >
+  // Android: 单层 boxShadow + opacity 动画模拟选中阴影
+  // iOS: 原三层 legacy shadow 动画（原生高质量高斯）
+  const androidShadowOpacity = glowAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1],
+  });
+
+  const ShadowWrapper = isAndroid
+    ? ({ children: c }) => (
+        <View
+          style={{
+            flex: 1,
+            borderRadius: BTN_R,
+            borderCurve: "continuous",
+            boxShadow: isActive
+              ? "0px 0px 10px 0px rgba(0,0,0,0.15)"
+              : "0px 0px 3px 0px rgba(0,0,0,0.06)",
+          }}
+        >
+          {c}
+        </View>
+      )
+    : ({ children: c }) => (
         <Animated.View
           style={{
             flex: 1,
@@ -122,10 +123,40 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
             borderCurve: "continuous",
             shadowColor,
             shadowOffset: { width: 0, height: 0 },
-            shadowOpacity,
-            shadowRadius,
+            shadowOpacity: Animated.multiply(shadowOpacity, 0.3),
+            shadowRadius: Animated.multiply(shadowRadius, 2.5),
           }}
         >
+          <Animated.View
+            style={{
+              flex: 1,
+              borderRadius: BTN_R,
+              borderCurve: "continuous",
+              shadowColor,
+              shadowOffset: { width: 0, height: 0 },
+              shadowOpacity: Animated.multiply(shadowOpacity, 0.4),
+              shadowRadius: Animated.multiply(shadowRadius, 1.2),
+            }}
+          >
+            <Animated.View
+              style={{
+                flex: 1,
+                borderRadius: BTN_R,
+                borderCurve: "continuous",
+                shadowColor,
+                shadowOffset: { width: 0, height: 0 },
+                shadowOpacity,
+                shadowRadius,
+              }}
+            >
+              {c}
+            </Animated.View>
+          </Animated.View>
+        </Animated.View>
+      );
+
+  return (
+    <ShadowWrapper>
           <Animated.View
             style={{
               flex: 1,
@@ -137,11 +168,13 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
               overflow: "hidden",
             }}
           >
-            <BlurView
-              intensity={isActive ? 0 : blurIntensity}
-              tint={blurTint}
-              style={StyleSheet.absoluteFill}
-            />
+            {!isAndroid && (
+              <BlurView
+                intensity={isActive ? 0 : blurIntensity}
+                tint={blurTint}
+                style={StyleSheet.absoluteFill}
+              />
+            )}
             <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: bgColor }]} />
             <Animated.View
               pointerEvents="none"
@@ -167,13 +200,13 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
                 flex: 1,
                 alignItems: "center",
                 justifyContent: "center",
-                paddingVertical: 12,
+                paddingVertical: isAndroid ? 8 : 12,
               }}
             >
-              <Text style={{ fontSize: 17, marginBottom: 4 }}>{option.icon}</Text>
+              <Text style={{ fontSize: isAndroid ? 14 : 17, marginBottom: isAndroid ? 2 : 4 }}>{option.icon}</Text>
               <Animated.Text
                 style={{
-                  fontSize: 11,
+                  fontSize: isAndroid ? 10 : 11,
                   fontWeight: isActive ? "600" : "500",
                   color: textColor,
                 }}
@@ -182,9 +215,7 @@ const GlassStatusButton = React.memo(({ option, isActive, onPress, isDark, disab
               </Animated.Text>
             </Pressable>
           </Animated.View>
-        </Animated.View>
-      </Animated.View>
-    </Animated.View>
+    </ShadowWrapper>
   );
 });
 GlassStatusButton.displayName = "GlassStatusButton";
@@ -259,8 +290,8 @@ export default function StatusSection({
 // 按钮行样式（inline 避免和 StyleSheet 中的旧 statusButtonsRow 冲突）
 const btnRow = {
   flexDirection: "row",
-  gap: 8,
+  gap: isAndroid ? 6 : 8,
   marginBottom: 4,
-  paddingVertical: 8,
+  paddingVertical: isAndroid ? 4 : 8,
   overflow: "visible",
 };

@@ -3,7 +3,7 @@
  * 从 ThoughtCard.js 提取
  */
 import { StyleSheet } from "react-native";
-import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
+import { GLASS, HOME_TEXT, READING, SHADOW, S } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 const CARD_RIM_COLOR = GLASS.borderColor;
@@ -27,11 +27,8 @@ const styles = StyleSheet.create({
     borderColor: CARD_RIM_COLOR,
     borderTopColor: CARD_RIM_TOP_COLOR,
     borderBottomColor: CARD_RIM_BOTTOM_COLOR,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.045,
-    shadowRadius: 7,
-    elevation: 1,
+    ...S("#000000", 0, 1, 7, 0.045),
+    elevation: 0,
   },
   pileBoardLayerBack: {
     top: 0,
@@ -54,10 +51,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     // 阴影在 contentStyle（无 overflow:hidden，不会被裁切）
     shadowColor: "#000000",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
     // Rim Light 边框
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: CARD_RIM_COLOR,
@@ -81,11 +76,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
     marginBottom: HOME_LAYOUT.thoughtMasonry.rowGap,
     // L1 单层阴影
-    shadowColor: "#000000",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
     // Rim Light：顶亮底暗
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: CARD_RIM_COLOR,

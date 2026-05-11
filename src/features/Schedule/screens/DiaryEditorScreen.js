@@ -19,6 +19,7 @@ import Bounceable from '@shared/components/ui/Bounceable';
 import KeyboardMarkdownAccessory from '@shared/components/ui/KeyboardMarkdownAccessory';
 import { useLanguage } from '@shared/i18n';
 import { supportsKeyboardAccessory } from '@shared/platform/platformCapabilities';
+import ActionMomentList from '../components/ActionMomentList';
 
 const ACCESSORY_ID = 'diaryEditorAccessory';
 
@@ -27,6 +28,7 @@ export default function DiaryEditorScreen({ route, navigation }) {
   const {
     bioItem, onSave, onDelete,
     defaultTitle, defaultContent,
+    showDayMoments, momentDate,
   } = route.params || {};
 
   const {
@@ -98,6 +100,11 @@ export default function DiaryEditorScreen({ route, navigation }) {
             inputAccessoryViewID={supportsKeyboardAccessory ? ACCESSORY_ID : undefined}
           />
         </View>
+
+        {/* 今日行动记录聚合（仅日记模式） */}
+        {showDayMoments && momentDate ? (
+          <ActionMomentList momentDate={momentDate} />
+        ) : null}
       </ScrollView>
 
       {/* ── @提及建议列表（内联在键盘上方）── */}

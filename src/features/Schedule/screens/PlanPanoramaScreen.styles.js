@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { HOME_TEXT, RADIUS } from "@shared/theme";
+import { HOME_TEXT, RADIUS, S } from "@shared/theme";
 
 export const getStyles = (ac) =>
   StyleSheet.create({
@@ -66,11 +66,8 @@ export const getStyles = (ac) =>
       backgroundColor: ac.cardBg,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
-      shadowColor: ac.shadow,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: ac.shadowOpacity ?? 0.06,
-      shadowRadius: 12,
-      elevation: 3,
+      ...S(ac.shadow, 0, 4, 12, ac.shadowOpacity ?? 0.06),
+      elevation: 0,
     },
     goalHeader: {
       flexDirection: "row",
@@ -156,11 +153,8 @@ export const getStyles = (ac) =>
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
       backgroundColor: ac.cardBg,
-      shadowColor: ac.shadow,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.055,
-      shadowRadius: 7,
-      elevation: 2,
+      ...S(ac.shadow, 0, 0, 7, 0.055),
+      elevation: 0,
     },
     standaloneSection: {
       marginBottom: 14,

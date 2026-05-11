@@ -17,6 +17,7 @@ export default function TidalTimelinePane({
   ac,
   isDaseinView,
   daseinGroups,
+  focusMinutesByPlan,
 }) {
   if (isDaseinView) {
     return (
@@ -25,6 +26,8 @@ export default function TidalTimelinePane({
         selectedActions={selectedActions}
         renderAction={renderAction}
         ac={ac}
+        focusMinutesByPlan={focusMinutesByPlan}
+        onOpenPlanDetail={onOpenPlanDetail}
       />
     );
   }
@@ -35,12 +38,7 @@ export default function TidalTimelinePane({
       selectedDate={selectedDate}
       todayStr={todayStr}
       nowStr={nowStr}
-      actionThoughtsMap={actionThoughtsMap}
-      onOpenPlanDetail={onOpenPlanDetail}
-      onEnergyFill={onEnergyFill}
-      onScrollLock={onScrollLock}
-      onCancelCheckIn={onCancelCheckIn}
-      onThoughtPress={onThoughtPress}
+      renderAction={renderAction}
     />
   );
 }

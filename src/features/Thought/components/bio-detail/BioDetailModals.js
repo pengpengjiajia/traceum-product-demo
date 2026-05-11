@@ -81,7 +81,6 @@ export default function BioDetailModals({
         uri={previewImageUri}
         onClose={handleClosePreviewImage}
         onDelete={canDeletePreviewImage ? handleRequestDeletePreviewImage : null}
-        showCloseButton
       />
 
       <CustomCalendarModal

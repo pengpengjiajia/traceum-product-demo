@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { HOME_TEXT, SHADOW } from "@shared/theme";
+import { HOME_TEXT, SHADOW, S } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 import { actionFlowStyles } from "./DaseinView.actionStyles";
 import {
@@ -30,11 +30,8 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(150, 150, 150, 0.12)",
-    shadowColor: "#1C1C1E",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    ...S("#1C1C1E", 0, 0, 8, 0.06),
+    elevation: 0,
   },
 
   // ===== 强化的分区标题 (Section Headers) =====
@@ -370,11 +367,8 @@ const styles = StyleSheet.create({
   pickerCheckActive: {
     backgroundColor: "#1C1C1E",
     borderColor: "#1C1C1E",
-    shadowColor: "#1C1C1E",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    ...S("#1C1C1E", 0, 0, 8, 0.06),
+    elevation: 0,
   },
   pickerRowTitle: {
     fontSize: 15,
@@ -392,11 +386,8 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     alignItems: "center",
     marginTop: 16,
-    shadowColor: "#1C1C1E",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    ...S("#1C1C1E", 0, 0, 8, 0.06),
+    elevation: 0,
   },
   pickerDoneText: {
     fontSize: 17,

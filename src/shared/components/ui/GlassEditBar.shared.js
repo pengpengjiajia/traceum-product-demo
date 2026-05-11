@@ -14,12 +14,13 @@ import React, { useRef, useEffect } from "react";
 import { View, StyleSheet, Animated } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { FLOATING_PILL, SHADOW } from "@shared/theme";
+import { FLOATING_PILL, SHADOW, S } from "@shared/theme";
 
 const BAR_HEIGHT = 60;
 const BAR_RADIUS = BAR_HEIGHT / 2;
-const BASE_OPACITY = SHADOW.medium.shadowOpacity;
-const BASE_RADIUS = SHADOW.medium.shadowRadius;
+// 硬编码 base 值（SHADOW.medium 在 Android 上通过 S() 只返回 boxShadow，无 .shadowOpacity/.shadowRadius）
+const BASE_OPACITY = 0.06;
+const BASE_RADIUS = 3;
 
 const GlassEditBarBase = ({
   children,
@@ -169,31 +170,22 @@ const styles = StyleSheet.create({
   },
   shadow3: {
     borderRadius: BAR_RADIUS,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY * 0.3,
-    shadowRadius: BASE_RADIUS * 2.5,
-    elevation: 6,
+    ...S("#000", 0, 0, BASE_RADIUS * 2.5, BASE_OPACITY * 0.3),
+    elevation: 0,
     overflow: "visible",
     borderCurve: "continuous",
   },
   shadow2: {
     flex: 1,
     borderRadius: BAR_RADIUS,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY * 0.4,
-    shadowRadius: BASE_RADIUS * 1.2,
+    ...S("#000", 0, 0, BASE_RADIUS * 1.2, BASE_OPACITY * 0.4),
     overflow: "visible",
     borderCurve: "continuous",
   },
   shadow1: {
     flex: 1,
     borderRadius: BAR_RADIUS,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY,
-    shadowRadius: BASE_RADIUS,
+    ...S("#000", 0, 0, BASE_RADIUS, BASE_OPACITY),
     overflow: "visible",
     borderCurve: "continuous",
   },

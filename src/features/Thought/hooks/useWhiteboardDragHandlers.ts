@@ -80,6 +80,7 @@ interface UseWhiteboardDragHandlersParams {
   cardPosMap: WhiteboardCardPosMap;
   cardHeightMap: WhiteboardCardHeightMap;
   setLinksVersion: WhiteboardStateSetter<number>;
+  scheduleLinksVersionUpdate: () => void;
   setSelectedCards: WhiteboardStateSetter<Set<WhiteboardCardId>>;
   selectedCards: Set<WhiteboardCardId>;
   setTempLine: WhiteboardStateSetter<WhiteboardTempLine | null>;
@@ -150,6 +151,7 @@ export default function useWhiteboardDragHandlers({
   loadNotes,
   loadGroups,
   bestPorts,
+  scheduleLinksVersionUpdate,
 }: UseWhiteboardDragHandlersParams) {
   const { t } = useLanguage();
   const languageRef = useRef(t);
@@ -215,8 +217,11 @@ export default function useWhiteboardDragHandlers({
   );
 
   const handleDragMove = useCallback(
-    (id: WhiteboardCardId, x: number, y: number) => { cardPosMap.current[id] = { x, y }; },
-    [cardPosMap],
+    (id: WhiteboardCardId, x: number, y: number) => {
+      cardPosMap.current[id] = { x, y };
+      scheduleLinksVersionUpdate();
+    },
+    [cardPosMap, scheduleLinksVersionUpdate],
   );
 
   const handleCardPress = useCallback(
@@ -271,8 +276,11 @@ export default function useWhiteboardDragHandlers({
   );
 
   const handleEntityDragMove = useCallback(
-    (cardId: WhiteboardCardId, x: number, y: number) => { cardPosMap.current[cardId] = { x, y }; },
-    [cardPosMap],
+    (cardId: WhiteboardCardId, x: number, y: number) => {
+      cardPosMap.current[cardId] = { x, y };
+      scheduleLinksVersionUpdate();
+    },
+    [cardPosMap, scheduleLinksVersionUpdate],
   );
 
   // ═══ Plan Card Handlers ═══
@@ -296,8 +304,11 @@ export default function useWhiteboardDragHandlers({
   );
 
   const handlePlanDragMove = useCallback(
-    (cardId: WhiteboardCardId, x: number, y: number) => { cardPosMap.current[cardId] = { x, y }; },
-    [cardPosMap],
+    (cardId: WhiteboardCardId, x: number, y: number) => {
+      cardPosMap.current[cardId] = { x, y };
+      scheduleLinksVersionUpdate();
+    },
+    [cardPosMap, scheduleLinksVersionUpdate],
   );
 
   const handlePlanPress = useCallback(
@@ -849,6 +860,43 @@ export default function useWhiteboardDragHandlers({
         planIds: Object.keys(planDragSnapshot.current || {}),
       };
 
+      // ── 实时同步 cardPosMap，使连线跟手 ──
+      const groupNodeId = getWhiteboardGroupNodeId(groupId);
+      const groupEntry = cardPosMap.current[groupNodeId];
+      if (groupEntry) {
+        const group = groups.find(g => String(g.id) === String(groupId));
+        cardPosMap.current[groupNodeId] = {
+          x: (group?.x ?? groupEntry.x) + dx,
+          y: (group?.y ?? groupEntry.y) + dy,
+          width: groupEntry.width,
+          height: groupEntry.height,
+        };
+      }
+
+      const thoughtSnap = groupDragSnapshot.current || {};
+      for (const cardId of Object.keys(thoughtSnap)) {
+        cardPosMap.current[cardId] = {
+          x: thoughtSnap[cardId].x + dx,
+          y: thoughtSnap[cardId].y + dy,
+        };
+      }
+      const entitySnap = entityDragSnapshot.current || {};
+      for (const entityId of Object.keys(entitySnap)) {
+        cardPosMap.current[`entity_${entityId}`] = {
+          x: entitySnap[entityId].x + dx,
+          y: entitySnap[entityId].y + dy,
+        };
+      }
+      const planSnap = planDragSnapshot.current || {};
+      for (const planId of Object.keys(planSnap)) {
+        cardPosMap.current[`plan_${planId}`] = {
+          x: planSnap[planId].x + dx,
+          y: planSnap[planId].y + dy,
+        };
+      }
+
+      scheduleLinksVersionUpdate();
+
       setGroupDragPreview((previousPreview) => {
         if (
           previousPreview?.groupId === nextPreview.groupId &&
@@ -860,7 +908,7 @@ export default function useWhiteboardDragHandlers({
         return nextPreview;
       });
     },
-    [ensureGroupDragSnapshots],
+    [cardPosMap, ensureGroupDragSnapshots, groups, scheduleLinksVersionUpdate],
   );
 
   const handleGroupDragCancel = useCallback(() => {

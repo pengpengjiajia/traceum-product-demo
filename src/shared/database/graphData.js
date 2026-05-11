@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { db } from "./core";
 import { isWarehouseUncategorizedCategory } from "./categories";
+import { getDiaryCategoryIds } from "./thoughts/thoughtsShared";
 import {
   buildAdjacencyMap,
   buildResolvedLinks,
@@ -61,7 +62,21 @@ export const getGraphData = async () => {
       isWarehouseUncategorizedCategory,
     });
 
-    const thoughtNodes = mapThoughtNodes(thoughts);
+    // 过滤日记分类 thoughts：日记默认不入图谱，除非被 @mention
+    const diaryCategoryIds = await getDiaryCategoryIds();
+    const diaryCatSet = new Set(diaryCategoryIds);
+    const mentionedTargetIds = new Set(
+      dbLinks
+        .filter((l) => l.link_origin === 'mention')
+        .map((l) => String(l.target_id)),
+    );
+    const filteredThoughts = thoughts.filter((t) => {
+      if (!t.parent_id || !diaryCatSet.has(String(t.parent_id))) return true;
+      // 日记分类下的 thought：只有被 @mention 才保留
+      return mentionedTargetIds.has(String(t.id));
+    });
+
+    const thoughtNodes = mapThoughtNodes(filteredThoughts);
 
     const planNodes = mapPlanNodes(plans);
 
@@ -168,7 +183,7 @@ export const getNodeWithConnections = async (nodeId, nodeType = "thought") => {
   try {
     const [dbLinks, plans, stages, habitItems, itemRelations] =
       await Promise.all([
-        db.getAllAsync("SELECT source_id, target_id FROM links"),
+        db.getAllAsync("SELECT source_id, target_id, link_origin FROM links"),
         db.getAllAsync("SELECT id, parent_id, stage_id, type FROM plans WHERE deleted_at IS NULL AND type IN ('goal', 'project', 'habit')"),
         db.getAllAsync("SELECT id, plan_id FROM stages"),
         db.getAllAsync("SELECT habit_id, item_id FROM habit_items"),

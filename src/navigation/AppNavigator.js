@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
+
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   TabBarVisibilityProvider,
@@ -24,6 +25,7 @@ import {
 import { useWallpaper } from "@shared/context/WallpaperContext";
 import { useLanguage } from "@shared/i18n";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
+import { isAndroid } from "@shared/platform/platformCapabilities";
 
 // Tab 页面（3 个主 Tab）
 import HomeScreen from "@features/Warehouse/screens/HomeScreen";
@@ -41,6 +43,7 @@ import Bounceable from "@shared/components/ui/Bounceable";
 import {
   TAB_BAR,
   getFloatingGlassMaterial,
+  S,
 } from "@shared/theme";
 import { getScreenProductName } from "@shared/navigation/screenNames";
 
@@ -93,7 +96,7 @@ const TAB_CONFIG = {
 // --- 悬浮胶囊 Tab Bar ---
 const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
   const insets = useSafeAreaInsets();
-  const bottomOffset = insets.bottom > 0 ? insets.bottom - 16 : 6;
+  const bottomOffset = insets.bottom > 0 ? insets.bottom - 10 : 14;
   const tabBarVis = useTabBarVisibility();
   const ac = useAdaptiveColors();
   const { isWallpaperDark } = useWallpaper();
@@ -107,6 +110,78 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
       outputRange: [0, 100],
       extrapolate: "clamp",
     }) || 0;
+  const capsuleContent = (
+    <View style={capsuleStyles.capsule}>
+      {/* Android 跳过 BlurView（无实际模糊，只增加离屏渲染开销） */}
+      {!isAndroid && (
+        <BlurView
+          tint={glassMaterial.blurTint}
+          intensity={glassMaterial.blurIntensity}
+          style={capsuleStyles.blur}
+        />
+      )}
+      <View
+        pointerEvents="none"
+        style={[
+          capsuleStyles.materialLayer,
+          { backgroundColor: glassMaterial.surfaceColor },
+        ]}
+      />
+      <View
+        pointerEvents="none"
+        style={[
+          capsuleStyles.materialLayer,
+          { backgroundColor: glassMaterial.washColor },
+        ]}
+      />
+      <View style={capsuleStyles.content}>
+        {state.routes.map((route, index) => {
+          const isFocused = state.index === index;
+          const config = TAB_CONFIG[route.name];
+          if (!config) return null;
+
+          const onPress = () => {
+            const event = navigation.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (!isFocused && !event.defaultPrevented) {
+              navigation.navigate(route.name);
+            }
+          };
+
+          const onLongPress = () => {
+            navigation.emit({
+              type: "tabLongPress",
+              target: route.key,
+            });
+          };
+
+          const activeColor = ac.isDark
+            ? config.color === "#1C1C1E"
+              ? "#F4F5F9"
+              : config.color
+            : config.color;
+          const inactiveColor = ac.isDark ? "#8E8E93" : "#8E8E93";
+
+          return (
+            <CapsuleTabItem
+              key={route.key}
+              iconName={config.icon}
+              appIcon={config.appIcon}
+              isFocused={isFocused}
+              isDark={ac.isDark}
+              color={isFocused ? activeColor : inactiveColor}
+              onPress={onPress}
+              onLongPress={onLongPress}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+
   return (
     <Animated.View
       style={{ height: 0, overflow: "visible", transform: [{ translateY }] }}
@@ -115,81 +190,21 @@ const FloatingCapsuleTabBar = ({ state, descriptors, navigation }) => {
         style={[capsuleStyles.wrapper, { bottom: bottomOffset }]}
         pointerEvents="box-none"
       >
-        {/* 第3层：氛围光 */}
-        <View style={capsuleStyles.shadowLayer3}>
-          {/* 第2层：弥散光 */}
-          <View style={capsuleStyles.shadowLayer2}>
-            {/* 第1层：本影 */}
-            <View style={capsuleStyles.shadowCore}>
-              <View style={capsuleStyles.capsule}>
-                <BlurView
-                  tint={glassMaterial.blurTint}
-                  intensity={glassMaterial.blurIntensity}
-                  style={capsuleStyles.blur}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    capsuleStyles.materialLayer,
-                    { backgroundColor: glassMaterial.surfaceColor },
-                  ]}
-                />
-                <View
-                  pointerEvents="none"
-                  style={[
-                    capsuleStyles.materialLayer,
-                    { backgroundColor: glassMaterial.washColor },
-                  ]}
-                />
-                <View style={capsuleStyles.content}>
-                  {state.routes.map((route, index) => {
-                    const isFocused = state.index === index;
-                    const config = TAB_CONFIG[route.name];
-                    if (!config) return null;
-
-                    const onPress = () => {
-                      const event = navigation.emit({
-                        type: "tabPress",
-                        target: route.key,
-                        canPreventDefault: true,
-                      });
-                      if (!isFocused && !event.defaultPrevented) {
-                        navigation.navigate(route.name);
-                      }
-                    };
-
-                    const onLongPress = () => {
-                      navigation.emit({
-                        type: "tabLongPress",
-                        target: route.key,
-                      });
-                    };
-
-                    const activeColor = ac.isDark
-                      ? config.color === "#1C1C1E"
-                        ? "#F4F5F9"
-                        : config.color
-                      : config.color;
-                    const inactiveColor = ac.isDark ? "#8E8E93" : "#8E8E93";
-
-                    return (
-                      <CapsuleTabItem
-                        key={route.key}
-                        iconName={config.icon}
-                        appIcon={config.appIcon}
-                        isFocused={isFocused}
-                        isDark={ac.isDark}
-                        color={isFocused ? activeColor : inactiveColor}
-                        onPress={onPress}
-                        onLongPress={onLongPress}
-                      />
-                    );
-                  })}
-                </View>
+        {isAndroid ? (
+          /* Android: 复合 boxShadow（去掉 SoftShadow 避免双重圆角） */
+          <View style={capsuleStyles.androidShadowWrap}>
+            {capsuleContent}
+          </View>
+        ) : (
+          /* iOS: 三层弥散阴影 */
+          <View style={capsuleStyles.shadowLayer3}>
+            <View style={capsuleStyles.shadowLayer2}>
+              <View style={capsuleStyles.shadowCore}>
+                {capsuleContent}
               </View>
             </View>
           </View>
-        </View>
+        )}
       </View>
     </Animated.View>
   );
@@ -283,36 +298,34 @@ const capsuleStyles = StyleSheet.create({
     alignItems: "center",
     zIndex: 999,
   },
-  // 第3层：氛围光
+  androidShadowWrap: {
+    borderRadius: TAB_BAR.radius,
+    boxShadow:
+      "0px 1px 4px 0px rgba(28,28,30,0.06), " +
+      "0px 1px 8px 0px rgba(28,28,30,0.03)",
+  },
+  // 第3层：氛围光（iOS only，Android boxShadow 叠加过重）
   shadowLayer3: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
     overflow: "visible",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.018,
-    shadowRadius: 7.5,
+    ...(isAndroid ? {} : S("#000", 0, 1, 3, 0.012)),
   },
-  // 第2层：弥散光
+  // 第2层：弥散光（iOS only）
   shadowLayer2: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
     overflow: "visible",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.024,
-    shadowRadius: 3.6,
+    ...(isAndroid ? {} : S("#000", 0, 0.5, 2, 0.018)),
   },
   // 第1层：本影。阴影必须在裁切层外，否则会被裁成上下两条脏边。
   shadowCore: {
     borderRadius: TAB_BAR.radius,
     borderCurve: "continuous",
     overflow: "visible",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.052,
-    shadowRadius: 5,
-    elevation: 8,
+    ...S("#000", 0, 0.5, 1, 0.02),
+    elevation: isAndroid ? 0 : 8,
+    backgroundColor: isAndroid ? "transparent" : "#FFFFFF",
   },
   // 裁切 + 内容层：这里只做玻璃材质，不画离散边线。
   capsule: {
@@ -400,6 +413,7 @@ function MainTabs() {
   return (
     <Tab.Navigator
       initialRouteName="Schedule"
+      backBehavior="initialRoute"
       tabBar={(props) => <FloatingCapsuleTabBar {...props} />}
       screenOptions={{
         headerShown: false,

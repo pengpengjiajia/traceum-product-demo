@@ -11,6 +11,7 @@ import { View, StyleSheet, PanResponder, Animated, Easing } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@shared/context/ThemeContext";
 import Bounceable from "@shared/components/ui/Bounceable";
+import { S } from "@shared/theme/designTokens";
 
 const TRACK_W = 260;
 const TRACK_H = 1;
@@ -464,11 +465,8 @@ const styles = StyleSheet.create({
     width: DOT_SIZE,
     height: DOT_SIZE,
     borderRadius: DOT_SIZE / 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.12,
-    shadowRadius: 3,
-    elevation: 3,
+    ...S("#000", 0, 0, 3, 0.12),
+    elevation: 0,
   },
   time: {
     position: "absolute",

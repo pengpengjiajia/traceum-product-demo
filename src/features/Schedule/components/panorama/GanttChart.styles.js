@@ -1,4 +1,5 @@
 import { StyleSheet } from "react-native";
+import { S } from "@shared/theme";
 
 export const makeGanttStyles = (ac) =>
   StyleSheet.create({
@@ -160,11 +161,8 @@ export const makeGanttStyles = (ac) =>
       overflow: "hidden",
       backgroundColor: ac.cardBg,
       borderColor: ac.cardBorder,
-      shadowColor: ac.shadow,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: ac.shadowOpacity * 0.8,
-      shadowRadius: 5,
-      elevation: 1,
+      ...S(ac.shadow, 0, 0, 5, (ac.shadowOpacity || 0.06) * 0.8),
+      elevation: 0,
     },
     projectTitleBar: {
       flexDirection: "row",

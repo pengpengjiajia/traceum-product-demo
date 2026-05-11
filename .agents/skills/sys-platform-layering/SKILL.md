@@ -165,6 +165,15 @@ depends: [sys-dev-principles, sys-ui-design, sys-gesture-principles]
 - 只有 `npm run health:app-store-submission` 通过，并且 TestFlight / App Store Connect 证据真实完成，才允许声明“可以提交 App Store 审核”。
 - 具体口径见 `docs/release/release_closure_standard.md`。
 
+## 铁律
+
+| 级别 | 铁律名 | 约束 | ← 错误后果 |
+|:---:|--------|------|-----------|
+| 🔴 | **S() 是唯一阴影入口** | Android 阴影必须通过 `S()` 生成器（`designTokens.js`），禁止手写 `elevation` 或 legacy `shadowOpacity`。S() 在 Android 输出 `boxShadow`（CSS 高斯渐变），在 iOS 输出 legacy shadow props。 | ← Android 用 legacy shadow 渲染粗糙/不渲染；用 elevation 产生硬边阴影 |
+| 🔴 | **Android 禁用 BlurView** | Android 上 `expo-blur` 无实际模糊效果，但产生离屏缓冲区开销。所有 Glass 组件的 `.android.js` 必须跳过 BlurView，共享文件用 `Platform.OS` / `isAndroid` 守卫。 | ← 每个 BlurView 实例增加一次离屏合成，7 个实例导致滚动帧率下降 50%+ |
+| 🟡 | **Glass token 统一** | `GLASS_CONTROL` / `FLOATING_PILL` 的 default 变体和 overlay 变体参数应保持一致的通透度层级。若 overlay 的 `surfaceLight=0.42` + `blurIntensity=65`，default 不应用 0.82 + 25。 | ← 导航栏/添加按钮看起来是纯白色，和 overlay 按钮视觉不一致 |
+| 🟢 | **S() 参数对齐** | 同类卡片（GlassCard vs ActionDetail card）应使用相同的 S() 参数。当前标准：`S(color, 0, 0, 8, 0.06)` | ← 实体详情和行动详情阴影不一致 |
+
 ## 交叉引用
 
 | 场景 | 继续加载 |

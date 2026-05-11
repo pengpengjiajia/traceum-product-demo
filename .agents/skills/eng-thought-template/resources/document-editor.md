@@ -21,10 +21,13 @@ const ThoughtDocumentEditor = ({
 - BioDetail 只挂一个 `ThoughtDocumentEditor`；DayRecord 内联日记也复用同一编辑内核，只替换宿主保存链路与 compact @面板。
 - 编辑器内部是 `contenteditable` 文档：点击哪里，浏览器原生 selection 就落在哪里。
 - Markdown 保存格式不变：DOM 序列化回 Markdown，`useBioEditor` 保存 `thoughts.content` 并同步 @mention links。
+- 空文档按删除键后，WebView 可能把根内容清成顶层 text/inline 节点；序列化和 input 事件前必须调用 `normalizeEditorRootBlocks()` 包回块级节点，确保后续输入继续进入 Markdown 保存输出。
 - 工具栏在 BioDetail 走 command mode：`H/B/I/S/列表/引用/分割线/@/图片/STT` 发送 `applyMarkdownCommand`。
-- 当前块显示源码标记；非当前块按阅读样式渲染。源码标记不只包括 `#` / `-` / `>` 等块级前缀，active block 内的 B/I/S/code 也必须显示真实可编辑的 `**` / `*` / `~~` / `` ` `` 标记；这些标记必须进入 DOM 文本与 Markdown 序列化链路，允许逐字符选择/删除，禁止用 CSS `::before/::after` 伪元素假显示。
+- 当前块显示纯 Markdown 源码；非当前块按阅读样式渲染。P/DIV/H1-H6/BLOCKQUOTE/LI 进入 active 状态时必须通过 `blockToMarkdown()` 变成 source block 文本，`#` / `-` / `1.` / `>` / `- [ ]` / `**` / `*` / `~~` / `` ` `` / `==` 都是 DOM 里的真实普通字符，允许逐字符选择/删除，禁止用 CSS `::before/::after` 或 marker span 假显示。
+- 用户显式收起键盘或 WebView `blur` 时，必须调用 `exitSourceEditingMode(true)`：当前 source block 立即 `deactivateSourceBlock()` 渲染回富文本，`isComposing` 重置，`.active-block` 全部清除，并强制上报一次最新 Markdown。普通滚动仍不得让编辑器失焦。
+- 第三方输入法可能只隐藏键盘、不触发 WebView `blur` 或 `compositionend`。共享 `KeyboardMarkdownAccessory` 必须监听 `keyboardVisible: true → false` 并调用 `commandTargetRef.current.exitMarkdownEditing()`；WebView 内还要保留 `visualViewport.resize` 兜底，键盘高度恢复时退出 source mode。
 - 手输 `## `、`- `、`1. `、`---` 后由内核转换为对应块。
-- B/I/S/code 对非折叠选区必须手动包 inline node，并把 caret 放到格式节点后的普通文本落点；再次点击已在同类 inline 格式内的完整选区必须解包取消该格式，即使 iOS 把选区边界放在 inline 节点外沿或真实源码 marker 上，也要按当前选区反查并解包同一个格式片段；禁止嵌套 strong/em/s/code，禁止生成 `****文字****`、`~~~~文字~~~~` 等重复包裹；禁止使用浏览器默认 typing state 导致后续输入继续加粗/斜体/删除线/代码。若使用零宽落点，序列化回 Markdown 时必须剥离。
+- B/I/S/code/highlight 工具栏在 active source block 内必须做文本级 wrap/toggle：有选区时包裹或移除两侧真实标记；无选区时插入成对标记并把 caret 放中间；禁止再使用装饰 span 假造 inline 源码标点。inactive DOM 中才允许 `<strong>/<em>/<s>/<code>/<mark>` 富文本标签，离开块时由 `inlineMarkdownToHtml()` 重新解析。
 - 已完成的 `@mention` 在 DOM 中是 `contenteditable=false` 原子 token，带 `data-title/data-raw`；只 token 变蓝，前后输入的普通文字不得进入同一个 span。
 - @query 检测必须与 `getSelectionOffsets()` 使用同一套 `Range.toString()` 文本，避免 `innerText` 与 Range offset 不一致导致候选面板不出现。
 - @mention 状态分两路：DOM 命中 `.mention` 原子 token 时只上报跳转态；普通文本 `@query` 才上报候选态，并在 `compositionend` 后刷新以覆盖中文输入法。

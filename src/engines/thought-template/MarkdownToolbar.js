@@ -9,7 +9,7 @@
  */
 import React, { useState, useRef, useCallback, useEffect, memo } from "react";
 import { View, Text, StyleSheet, ScrollView, Animated } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Bounceable from "@shared/components/ui/Bounceable";
@@ -24,7 +24,11 @@ const ToolbarButton = memo(function ToolbarButton({ item, onPress }) {
   return (
     <Bounceable style={s.btn} onPress={handlePress}>
       {item.icon ? (
-        <Ionicons name={item.icon} size={18} color={item.color} />
+        item.iconFamily === "mci" ? (
+          <MaterialCommunityIcons name={item.icon} size={item.iconSize || 18} color={item.color} style={item.iconStyle} />
+        ) : (
+          <Ionicons name={item.icon} size={item.iconSize || 18} color={item.color} style={item.iconStyle} />
+        )
       ) : (
         <Text
           style={[
@@ -34,6 +38,7 @@ const ToolbarButton = memo(function ToolbarButton({ item, onPress }) {
             item.fontStyle && { fontStyle: item.fontStyle },
             item.textDecorationLine && { textDecorationLine: item.textDecorationLine },
             item.fontSize && { fontSize: item.fontSize },
+            item.fontStyle === "italic" && { paddingRight: 2 },
           ]}
         >
           {item.label}
@@ -87,20 +92,27 @@ const MarkdownToolbar = ({
         if (syntax === "*") return runEditorCommand("toggleItalic");
         if (syntax === "~~") return runEditorCommand("toggleStrike");
         if (syntax === "`") return runEditorCommand("toggleCode");
+        if (syntax === "==") return runEditorCommand("toggleHighlight");
       }
 
       if (type === "prefix") {
-        if (syntax === "# ") return runEditorCommand("toggleHeading", { level: 1 });
-        if (syntax === "## ") return runEditorCommand("toggleHeading", { level: 2 });
-        if (syntax === "### ") return runEditorCommand("toggleHeading", { level: 3 });
+        const headingMatch = syntax.match(/^(#{1,6})\s$/);
+        if (headingMatch) {
+          return runEditorCommand("toggleHeading", { level: headingMatch[1].length });
+        }
         if (syntax === "- ") return runEditorCommand("toggleList", { kind: "bullet" });
         if (syntax === "1. ") return runEditorCommand("toggleList", { kind: "ordered" });
+        if (syntax === "- [ ] ") return runEditorCommand("toggleTaskList");
         if (syntax === "> ") return runEditorCommand("toggleQuote");
       }
 
       if (type === "insert") {
         if (syntax === "@") return runEditorCommand("insertText", { text: "@" });
         if (syntax === "\n---\n") return runEditorCommand("insertDivider");
+      }
+
+      if (type === "action") {
+        if (syntax.command) return runEditorCommand(syntax.command);
       }
 
       return false;
@@ -193,6 +205,8 @@ const MarkdownToolbar = ({
       } else if (type === "insert") {
         newText = text.substring(0, start) + syntax + text.substring(start);
         newCursorPos = start + syntax.length;
+      } else if (type === "action") {
+        return;
       }
 
       onChangeText?.(newText);
@@ -208,7 +222,7 @@ const MarkdownToolbar = ({
 
   const handleFormat = useCallback(
     (item) => {
-      applyFormat(item.type, item.syntax);
+      applyFormat(item.type, item.type === "action" ? item : item.syntax);
     },
     [applyFormat],
   );
@@ -412,6 +426,7 @@ const MarkdownToolbar = ({
               {/* ── 其他 + 图片 + 语音按钮 ── */}
               <View style={s.group}>
                 {GROUPS[2].items.map(renderButton)}
+                {GROUPS[3].items.map(renderButton)}
                 {(onPickImage || onPickBottomImage) && (
                   <Bounceable style={s.btn} onPress={handlePickImage}>
                     <Ionicons name="image-outline" size={18} color="#3C3C43" />

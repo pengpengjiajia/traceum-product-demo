@@ -17,6 +17,7 @@ export function buildDocumentEditorInlineFormatRuntime() {
         if (tagName === "em") return tag === "EM" || tag === "I";
         if (tagName === "s") return tag === "S" || tag === "STRIKE";
         if (tagName === "code") return tag === "CODE";
+        if (tagName === "mark") return tag === "MARK";
         return tag === String(tagName || "").toUpperCase();
       }
 
@@ -25,6 +26,7 @@ export function buildDocumentEditorInlineFormatRuntime() {
         if (tagName === "em") return "*";
         if (tagName === "s") return "~~";
         if (tagName === "code") return "\`";
+        if (tagName === "mark") return "==";
         return "";
       }
 
@@ -35,54 +37,13 @@ export function buildDocumentEditorInlineFormatRuntime() {
         if (tag === "EM" || tag === "I") return "em";
         if (tag === "S" || tag === "STRIKE") return "s";
         if (tag === "CODE") return "code";
+        if (tag === "MARK") return "mark";
         return "";
-      }
-
-      function isInlineSourceMarkerNode(node) {
-        return Boolean(
-          node &&
-          node.nodeType === Node.ELEMENT_NODE &&
-          node.classList &&
-          node.classList.contains("md-source-marker")
-        );
-      }
-
-      function inlineNodeHasSourceMarkers(node) {
-        var markers = inlineSourceMarkersForNode(node);
-        return Boolean(markers.before && markers.after);
-      }
-
-      function createInlineSourceMarker(marker) {
-        var span = document.createElement("span");
-        span.className = "md-source-marker";
-        span.setAttribute("data-md-marker", marker);
-        span.textContent = marker;
-        return span;
-      }
-
-      function markerNodeMatches(node, marker) {
-        return isInlineSourceMarkerNode(node) && node.textContent === marker;
-      }
-
-      function inlineSourceMarkersForNode(node) {
-        var marker = inlineMarkerForTag(tagNameForInlineNode(node));
-        if (!marker || !node || node.nodeType !== Node.ELEMENT_NODE) return { marker: marker, before: null, after: null };
-        var before = markerNodeMatches(node.previousSibling, marker) ? node.previousSibling : null;
-        var after = markerNodeMatches(node.nextSibling, marker) ? node.nextSibling : null;
-        return { marker: marker, before: before, after: after };
-      }
-
-      function inlineSourceTextForNode(node) {
-        var markers = inlineSourceMarkersForNode(node);
-        return (markers.before ? markers.before.textContent : "") +
-          inlineNodeContentText(node) +
-          (markers.after ? markers.after.textContent : "");
       }
 
       function inlineNodeContentText(node) {
         if (!node) return "";
         if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || "";
-        if (isInlineSourceMarkerNode(node)) return "";
         var text = "";
         Array.prototype.forEach.call(node.childNodes || [], function (child) {
           text += inlineNodeContentText(child);
@@ -90,58 +51,11 @@ export function buildDocumentEditorInlineFormatRuntime() {
         return text;
       }
 
-      function ensureInlineSourceMarkersForNode(node) {
-        var tagName = tagNameForInlineNode(node);
-        var marker = inlineMarkerForTag(tagName);
-        if (!marker) return;
-        if (inlineNodeHasSourceMarkers(node)) {
-          node.setAttribute("data-md-source-decorated", "true");
-          return;
-        }
-        node.setAttribute("data-md-source-decorated", "true");
-        node.parentNode.insertBefore(createInlineSourceMarker(marker), node);
-        node.parentNode.insertBefore(createInlineSourceMarker(marker), node.nextSibling);
-      }
-
-      function decorateInlineSourceMarkers(block) {
-        if (!block || block.nodeType !== Node.ELEMENT_NODE) return;
-        Array.prototype.forEach.call(block.querySelectorAll("strong,b,em,i,s,strike,code"), function (node) {
-          if (node.closest && node.closest("pre")) return;
-          ensureInlineSourceMarkersForNode(node);
-        });
-      }
-
-      function clearInlineSourceMarkers(block) {
-        if (!block || block.nodeType !== Node.ELEMENT_NODE) return;
-        Array.prototype.forEach.call(block.querySelectorAll(".md-source-marker"), function (node) {
-          if (node.parentNode) node.parentNode.removeChild(node);
-        });
-        Array.prototype.forEach.call(block.querySelectorAll("[data-md-source-decorated]"), function (node) {
-          node.removeAttribute("data-md-source-decorated");
-        });
-      }
-
-      function normalizeActiveInlineSourceMarkers(block) {
-        if (!block || block.nodeType !== Node.ELEMENT_NODE) return;
-        Array.prototype.forEach.call(block.querySelectorAll("strong,b,em,i,s,strike,code"), function (node) {
-          var tagName = tagNameForInlineNode(node);
-          var marker = inlineMarkerForTag(tagName);
-          if (!marker) return;
-          var markers = inlineSourceMarkersForNode(node);
-          var wasDecorated = node.getAttribute("data-md-source-decorated") === "true";
-          var touchesMarker = isInlineSourceMarkerNode(node.previousSibling) || isInlineSourceMarkerNode(node.nextSibling);
-          if (!wasDecorated && !touchesMarker) return;
-          if (!markers.before || !markers.after) {
-            unwrapInlineNode(node);
-          }
-        });
-      }
-
       function closestInlineTag(node, tagName) {
         var el = node && node.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
         while (el && el !== editor) {
           if (inlineTagMatches(el, tagName)) return el;
-          if (/^(P|DIV|H1|H2|H3|LI|BLOCKQUOTE|PRE|FIGURE)$/.test(el.tagName)) return null;
+          if (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|FIGURE)$/.test(el.tagName)) return null;
           el = el.parentElement;
         }
         return null;
@@ -167,8 +81,7 @@ export function buildDocumentEditorInlineFormatRuntime() {
 
       function selectionCoversInlineNode(range, inlineNode) {
         var selectedText = cleanInlineText(range.toString());
-        return selectedText === cleanInlineText(inlineNodeContentText(inlineNode)) ||
-          selectedText === cleanInlineText(inlineSourceTextForNode(inlineNode));
+        return selectedText === cleanInlineText(inlineNodeContentText(inlineNode));
       }
 
       function rangeIntersectsNode(range, node) {
@@ -190,22 +103,16 @@ export function buildDocumentEditorInlineFormatRuntime() {
             ? "em,i"
             : tagName === "s"
               ? "s,strike"
-              : "code";
+              : tagName === "mark"
+                ? "mark"
+                : "code";
         var selectedText = cleanInlineText(range.toString());
         var nodes = Array.prototype.slice.call(block.querySelectorAll(selector));
 
         for (var i = 0; i < nodes.length; i += 1) {
           var node = nodes[i];
-          var markers = inlineSourceMarkersForNode(node);
-          var sourceText = cleanInlineText(inlineSourceTextForNode(node));
           var contentText = cleanInlineText(inlineNodeContentText(node));
-          var intersectsContent = rangeIntersectsNode(range, node);
-          var intersectsSource = intersectsContent ||
-            (markers.before && rangeIntersectsNode(range, markers.before)) ||
-            (markers.after && rangeIntersectsNode(range, markers.after));
-
-          if (selectedText === contentText && intersectsContent) return node;
-          if (selectedText === sourceText && intersectsSource) return node;
+          if (selectedText === contentText && rangeIntersectsNode(range, node)) return node;
         }
 
         return null;
@@ -236,9 +143,6 @@ export function buildDocumentEditorInlineFormatRuntime() {
         if (!node || !node.parentNode) return false;
         var parent = node.parentNode;
         var lastMoved = null;
-        var markers = inlineSourceMarkersForNode(node);
-        if (markers.before && markers.before.parentNode) markers.before.parentNode.removeChild(markers.before);
-        if (markers.after && markers.after.parentNode) markers.after.parentNode.removeChild(markers.after);
         while (node.firstChild) {
           lastMoved = node.firstChild;
           parent.insertBefore(lastMoved, node);
@@ -268,11 +172,71 @@ export function buildDocumentEditorInlineFormatRuntime() {
         return placeCaretAfterInlineNode(wrapper);
       }
 
+      function sourceSelectionOffsets(block, range) {
+        var startRange = document.createRange();
+        startRange.selectNodeContents(block);
+        startRange.setEnd(range.startContainer, range.startOffset);
+        var endRange = document.createRange();
+        endRange.selectNodeContents(block);
+        endRange.setEnd(range.endContainer, range.endOffset);
+        var start = startRange.toString().length;
+        var end = endRange.toString().length;
+        return { start: Math.min(start, end), end: Math.max(start, end) };
+      }
+
+      function setSourceBlockTextAndCaret(block, text, offset) {
+        block.textContent = text;
+        updateSourceBlockClassFromText(block);
+        var textNode = block.firstChild || block.appendChild(document.createTextNode(""));
+        var range = document.createRange();
+        range.setStart(textNode, Math.max(0, Math.min(offset, textNode.nodeValue.length)));
+        range.collapse(true);
+        placeSelectionRange(range);
+      }
+
+      function insertSourceTextMarker(marker, range, selection) {
+        var block = currentBlock();
+        if (!block || !isSourceBlock(block) || !marker) return false;
+        var text = block.textContent || "";
+        var offsets = sourceSelectionOffsets(block, range);
+        var selectedText = text.slice(offsets.start, offsets.end);
+
+        if (offsets.start !== offsets.end) {
+          var beforeHasMarker = text.slice(offsets.start - marker.length, offsets.start) === marker;
+          var afterHasMarker = text.slice(offsets.end, offsets.end + marker.length) === marker;
+          if (beforeHasMarker && afterHasMarker) {
+            var unwrapped =
+              text.slice(0, offsets.start - marker.length) +
+              selectedText +
+              text.slice(offsets.end + marker.length);
+            setSourceBlockTextAndCaret(block, unwrapped, offsets.start - marker.length + selectedText.length);
+            return true;
+          }
+
+          var wrapped = text.slice(0, offsets.start) + marker + selectedText + marker + text.slice(offsets.end);
+          setSourceBlockTextAndCaret(block, wrapped, offsets.end + marker.length * 2);
+          return true;
+        }
+
+        var pair = marker + marker;
+        var nextText = text.slice(0, offsets.start) + pair + text.slice(offsets.start);
+        setSourceBlockTextAndCaret(block, nextText, offsets.start + marker.length);
+        return true;
+      }
+
       function applyInlineFormat(tagName, command) {
         restoreSelection();
         var selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return;
         var range = selection.getRangeAt(0);
+        var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          if (insertSourceTextMarker(inlineMarkerForTag(tagName), range, selection)) {
+            emitContentChanged(true);
+          }
+          return;
+        }
+
         if (!range.collapsed) {
           var inlineNode = selectedInlineNodeForRange(range, tagName);
           if (inlineNode && unwrapInlineNode(inlineNode)) return;
@@ -287,6 +251,14 @@ export function buildDocumentEditorInlineFormatRuntime() {
         var selection = window.getSelection();
         if (!selection || selection.rangeCount === 0) return;
         var range = selection.getRangeAt(0);
+        var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          if (insertSourceTextMarker(inlineMarkerForTag("code"), range, selection)) {
+            emitContentChanged(true);
+          }
+          return;
+        }
+
         if (!range.collapsed) {
           var inlineNode = selectedInlineNodeForRange(range, "code");
           if (inlineNode && unwrapInlineNode(inlineNode)) return;

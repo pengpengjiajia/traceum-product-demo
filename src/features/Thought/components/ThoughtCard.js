@@ -1,11 +1,12 @@
 /**
  * ThoughtCard — 想法/日记/想法堆卡片渲染组件
  *
- * 入场动画：想法堆打开时从源堆位置同步滑入，否则 stagger fade-up
+ * 想法堆动画：打开时从源堆位置同步滑入，返回时按同一路径收回。
  */
 
 import React, { useCallback, useRef, useEffect, useState } from "react";
-import { View, Text, Image, Animated, Easing } from "react-native";
+import { View, Text, Animated, Easing } from "react-native";
+import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import Bounceable from "@shared/components/ui/Bounceable";
@@ -23,8 +24,9 @@ import ThoughtPinMarker from "./ThoughtPinMarker";
 
 const DEFAULT_ENTRY_STAGGER_MS = 50;
 const DEFAULT_ENTRY_DURATION_MS = 280;
-const PILE_ENTRY_DURATION_MS = 280;
+const PILE_TRANSITION_DURATION_MS = 280;
 const ENTRY_MEASURE_RETRY_LIMIT = 6;
+const PILE_OPEN_MEASURE_RETRY_LIMIT = 8;
 const DEFAULT_ENTRY_EASING = Easing.out(Easing.cubic);
 const PILE_ENTRY_EASING = Easing.bezier(0.22, 1, 0.36, 1);
 
@@ -79,15 +81,19 @@ function ThoughtCard({
   canMoveSelectionIntoPile,
   enterAnimIndex, // number | undefined — 入场交错索引
   openFromPosition,
+  pileTransitionDirection = "enter",
 }) {
   const { t } = useLanguage();
-  // 想法堆内子卡片入场：有 pilePosition 时从源堆飞到最终卡位。
+  // 想法堆内子卡片动画：同一组 delta 负责滑入和反向收回。
   const shouldAnimate = enterAnimIndex != null;
   const shouldFlyFromPile = shouldAnimate && isValidPilePosition(openFromPosition);
+  const isPileExit = pileTransitionDirection === "exit";
+  const transitionStartValue = shouldAnimate ? (isPileExit ? 1 : 0) : 1;
   const entryKey = shouldAnimate
     ? shouldFlyFromPile
       ? [
           "pile",
+          pileTransitionDirection,
           item?.id,
           enterAnimIndex ?? 0,
           openFromPosition.x,
@@ -97,19 +103,19 @@ function ThoughtCard({
         ].join(":")
       : ["fade", item?.id, enterAnimIndex ?? 0].join(":")
     : "idle";
-  const enterAnim = useRef(new Animated.Value(shouldAnimate ? 0 : 1)).current;
+  const enterAnim = useRef(new Animated.Value(transitionStartValue)).current;
   const cardRef = useRef(null);
   const enterStartedRef = useRef(false);
   const lastEntryKeyRef = useRef(entryKey);
   const [entryDelta, setEntryDelta] = useState(null);
 
-  const startEnterAnimation = useCallback(
-    (delay, duration, easing = DEFAULT_ENTRY_EASING) => {
+  const startTransitionAnimation = useCallback(
+    (delay, duration, easing = DEFAULT_ENTRY_EASING, toValue = 1) => {
       if (enterStartedRef.current) return undefined;
       enterStartedRef.current = true;
       const timer = setTimeout(() => {
         Animated.timing(enterAnim, {
-          toValue: 1,
+          toValue,
           duration,
           easing,
           useNativeDriver: true,
@@ -125,21 +131,26 @@ function ThoughtCard({
     lastEntryKeyRef.current = entryKey;
     enterStartedRef.current = false;
     setEntryDelta(null);
-    enterAnim.setValue(shouldAnimate ? 0 : 1);
-  }, [enterAnim, entryKey, shouldAnimate]);
+    enterAnim.setValue(transitionStartValue);
+  }, [enterAnim, entryKey, transitionStartValue]);
 
   useEffect(() => {
     if (!shouldAnimate || shouldFlyFromPile) return undefined;
-    return startEnterAnimation(
+    return startTransitionAnimation(
       (enterAnimIndex || 0) * DEFAULT_ENTRY_STAGGER_MS,
       DEFAULT_ENTRY_DURATION_MS,
     );
-  }, [enterAnimIndex, shouldAnimate, shouldFlyFromPile, startEnterAnimation]);
+  }, [enterAnimIndex, shouldAnimate, shouldFlyFromPile, startTransitionAnimation]);
 
   useEffect(() => {
     if (!shouldFlyFromPile || !entryDelta) return undefined;
-    return startEnterAnimation(0, PILE_ENTRY_DURATION_MS, PILE_ENTRY_EASING);
-  }, [entryDelta, shouldFlyFromPile, startEnterAnimation]);
+    return startTransitionAnimation(
+      0,
+      PILE_TRANSITION_DURATION_MS,
+      PILE_ENTRY_EASING,
+      isPileExit ? 0 : 1,
+    );
+  }, [entryDelta, isPileExit, shouldFlyFromPile, startTransitionAnimation]);
 
   const measureEntryTarget = useCallback(() => {
     if (!shouldFlyFromPile) return;
@@ -187,6 +198,13 @@ function ThoughtCard({
     measureEntryTarget();
   }, [entryDelta, measureEntryTarget, shouldFlyFromPile]);
 
+  // useEffect + onLayout 双触发：展开时 onLayout 先成功，收起时 useEffect 先成功
+  // 两者共用 entryDelta 守卫，先到先得，不会重复工作
+  useEffect(() => {
+    if (!shouldFlyFromPile || entryDelta) return;
+    measureEntryTarget();
+  }, [entryDelta, measureEntryTarget, shouldFlyFromPile]);
+
   const animStyle = shouldAnimate
     ? shouldFlyFromPile
       ? {
@@ -196,7 +214,9 @@ function ThoughtCard({
                 outputRange: [0, 1, 1],
                 extrapolate: "clamp",
               })
-            : 0,
+            : isPileExit
+              ? 1
+              : 0,
           zIndex: 1000 - (enterAnimIndex || 0),
           transform: [
             {
@@ -232,7 +252,7 @@ function ThoughtCard({
       const run = (attempt) => {
         const node = pileCardRef.current;
         if (!node?.measureInWindow) {
-          if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+          if (attempt < PILE_OPEN_MEASURE_RETRY_LIMIT) {
             requestAnimationFrame(() => run(attempt + 1));
             return;
           }
@@ -243,7 +263,7 @@ function ThoughtCard({
 
         node.measureInWindow((x, y, width, height) => {
           if (!width || !height) {
-            if (attempt < ENTRY_MEASURE_RETRY_LIMIT) {
+            if (attempt < PILE_OPEN_MEASURE_RETRY_LIMIT) {
               requestAnimationFrame(() => run(attempt + 1));
               return;
             }
@@ -465,7 +485,9 @@ function ThoughtCard({
           <Image
             source={{ uri: item.images[0] }}
             style={styles.thoughtImage}
-            resizeMode="cover"
+            contentFit="cover"
+            transition={150}
+            recyclingKey={item.id}
           />
         )}
 

@@ -16,17 +16,18 @@ export default function useThoughtsScreenFocusRefresh({
 
   useEffect(() => {
     const unsubscribe = navigation.addListener("focus", () => {
-      void Promise.all([
-        loadDiaries(),
+      const jobs = [
         loadThoughts(),
-        loadPlans(),
-        loadHabitLogs(),
-        loadCategoryBoards(),
-      ]);
+      ];
+      if (loadDiaries) jobs.push(loadDiaries());
+      if (loadPlans) jobs.push(loadPlans());
+      if (loadHabitLogs) jobs.push(loadHabitLogs());
+      if (loadCategoryBoards) jobs.push(loadCategoryBoards());
+      void Promise.all(jobs);
 
       const currentTab = activeDrawerTabRef.current;
-      if (currentTab && currentTab !== THOUGHT_UNCATEGORIZED_ID) {
-        void loadTabContent(currentTab);
+      if (loadTabContent && currentTab && currentTab !== THOUGHT_UNCATEGORIZED_ID) {
+        loadTabContent(currentTab);
       }
     });
 

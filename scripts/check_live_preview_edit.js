@@ -109,11 +109,10 @@ const mentionParserSource = readSource("src/shared/database/mentionParser.ts");
 const designTokensSource = readSource("src/shared/theme/designTokens.js");
 
 [
-  `body: {
-    // 长文阅读正文不是普通 UI body；想法详情/模板正文必须保持阅读级尺寸。
-    fontSize: FONT.h3,
-    lineHeight: 28,
-    fontWeight: FONT.regular,`,
+  "body: {",
+  "fontSize: FONT.h3,",
+  "lineHeight: opticalLineHeight(28, 26),",
+  "fontWeight: FONT.regular,",
 ].forEach((snippet) =>
   requireInSource(
     failures,
@@ -241,7 +240,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "commandTargetRef = null",
   "const runEditorCommand = useCallback(",
   "const runFormatCommand = useCallback(",
-  'return runEditorCommand("toggleHeading", { level: 2 })',
+  "const headingMatch = syntax.match(/^(#{1,6})\\s$/)",
+  'return runEditorCommand("toggleHeading", { level: headingMatch[1].length })',
   'return runEditorCommand("toggleList", { kind: "bullet" })',
   'return runEditorCommand("insertDivider")',
   "export default memo(MarkdownToolbar)",
@@ -257,7 +257,11 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   'import { Keyboard } from "react-native";',
   "resetSignal={keyboardVisible ? 1 : 0}",
+  "commandTargetRef?.current?.exitMarkdownEditing?.();",
   "commandTargetRef?.current?.blur?.();",
+  "previousKeyboardVisibleRef",
+  "keyboardVisible) return undefined;",
+  "setTimeout(exitMarkdownEditing, 120)",
   "Keyboard.dismiss();",
   "onDismissKeyboard={handleDismissKeyboard}",
 ].forEach((snippet) =>
@@ -272,10 +276,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 [
   "onRequestSourceCopyMode",
   "copy-outline",
-  "checkbox-outline",
   "grid-outline",
   "TABLE_MARKDOWN_TEMPLATE",
-  'syntax: "- [ ] "',
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
@@ -286,10 +288,8 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
 );
 
 [
-  "checkbox-outline",
   "grid-outline",
   "TABLE_MARKDOWN_TEMPLATE",
-  'syntax: "- [ ] "',
 ].forEach((snippet) =>
   requireNotInSource(
     failures,
@@ -303,6 +303,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "export const HEADING_LEVELS = [",
   "export const GROUPS = [",
   'syntax: "## "',
+  'syntax: "###### "',
+  'syntax: "=="',
+  'syntax: "- [ ] "',
   'syntax: "\\n---\\n"',
 ].forEach((snippet) =>
   requireInSource(
@@ -443,7 +446,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "var isReadOnly = !!config.readOnly;",
   "if (isReadOnly) {",
   "function markdownToHtml(markdown)",
+  "function isRootBlockNode(node)",
+  "function normalizeEditorRootBlocks()",
   "function serializeMarkdown()",
+  "normalizeEditorRootBlocks();",
   'replace(/\\\\u200B/g, "")',
   "function normalizeMarkdownShortcut()",
   "function isMentionBoundaryChar(char)",
@@ -484,6 +490,15 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "function updateImageSources()",
   "normalizeMentionSpans();",
   "editorBodyLineHeight:",
+  "function exitSourceEditingMode(forceEmit)",
+  "isComposing = false;",
+  'editor.querySelectorAll(".active-block")',
+  "activeBlockNode = null;",
+  "exitSourceEditingMode(true);",
+  'command === "exitSourceEditingMode"',
+  "function bindKeyboardViewportExit()",
+  "window.visualViewport",
+  'editor.addEventListener("blur", function ()',
   "buildDocumentEditorStyles(config)",
   'import { buildDocumentEditorStyles } from "./documentEditorStyles";',
   'import { buildDocumentEditorImageRuntime } from "./documentEditorImageRuntime";',
@@ -547,12 +562,10 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "function selectionTextIsFullyFormatted(range, tagName)",
   "function unwrapInlineNode(node)",
   "function toggleFormattedSelectionOff(command)",
-  "function createInlineSourceMarker(marker)",
-  "function decorateInlineSourceMarkers(block)",
-  "function clearInlineSourceMarkers(block)",
-  "function normalizeActiveInlineSourceMarkers(block)",
+  "function sourceSelectionOffsets(block, range)",
+  "function setSourceBlockTextAndCaret(block, text, offset)",
+  "function insertSourceTextMarker(marker, range, selection)",
   "function inlineNodeContentText(node)",
-  'data-md-source-decorated',
   "var inlineNode = selectedInlineNodeForRange(range, tagName);",
   'var inlineNode = selectedInlineNodeForRange(range, "code");',
   "selectionTextIsFullyFormatted(range, tagName) && toggleFormattedSelectionOff(command)",
@@ -655,7 +668,6 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "function collectTable(lines, start)",
   'command === "insertMarkdownSnippet"',
   "insertMarkdownSnippet(payload.text)",
-  'command === "toggleTaskList"',
   "function toggleTaskAtClick(event)",
   "data-task",
 ].forEach((snippet) =>
@@ -685,9 +697,9 @@ const designTokensSource = readSource("src/shared/theme/designTokens.js");
   "--edit-body-line:",
   "line-height: var(--edit-body-line)",
   "margin: 0 0 14px",
-  "h2.active-block::before { content: \"## \"; }",
-  ".md-source-marker",
-  "text-decoration: none !important",
+  "p.md-source-block-h6",
+  "li.task-item.active-block::before",
+  "li.task-item.active-block::after",
 ].forEach((snippet) =>
   requireInSource(
     failures,

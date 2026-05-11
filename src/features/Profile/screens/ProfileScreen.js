@@ -1,5 +1,5 @@
-import React from "react";
-import { View, StyleSheet, ScrollView } from "react-native";
+import React, { useMemo } from "react";
+import { View, StyleSheet, ScrollView, RefreshControl } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
@@ -9,7 +9,7 @@ import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import useProfileSettings, { SEDIMENT_OPTIONS } from "../hooks/useProfileSettings";
 import ProfileMenuItem from "../components/ProfileMenuItem";
 
-export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag }) {
+export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag, scrollEnabled = true, onPullDownClose }) {
   const { theme } = useTheme();
   const { languageMode, languageOptions, setLanguageMode, t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -47,6 +47,7 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
   return (
     <View style={[styles.container, { backgroundColor: COLORS.background }]}>
       <ScrollView
+        scrollEnabled={scrollEnabled}
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: insets.bottom + 36 },
@@ -54,6 +55,17 @@ export default function ProfileScreen({ navigation, onScroll, onScrollEndDrag })
         onScroll={onScroll}
         onScrollEndDrag={onScrollEndDrag}
         scrollEventThrottle={16}
+        refreshControl={
+          onPullDownClose ? (
+            <RefreshControl
+              refreshing={false}
+              onRefresh={onPullDownClose}
+              colors={["transparent"]}
+              progressBackgroundColor="transparent"
+              progressViewOffset={-100}
+            />
+          ) : undefined
+        }
       >
         {renderSectionHeader(t("settings.sections.preferences", "偏好"))}
         <View style={[styles.section, { backgroundColor: COLORS.card }]}>

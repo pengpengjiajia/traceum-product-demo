@@ -140,7 +140,7 @@ export default function DataCenterScreen({ navigation, route }) {
       .catch((error) => {
         console.error("[DataCenterScreen] load selected day traces failed:", error);
         if (isMounted) {
-          setSelectedDayTraces({ date: selectedDate, entities: [], thoughts: [] });
+          setSelectedDayTraces({ date: selectedDate, entities: [], thoughts: [], actionMoments: [] });
         }
       });
 

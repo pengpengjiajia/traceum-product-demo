@@ -3,7 +3,8 @@ import { View, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { GLASS_CONTROL, SHADOW, getFloatingGlassMaterial } from "@shared/theme";
+import { isAndroid } from "@shared/platform/platformCapabilities";
+import { GLASS_CONTROL, S, getFloatingGlassMaterial } from "@shared/theme";
 
 const GlassIconButtonBase = React.memo(
   ({
@@ -149,41 +150,33 @@ const GlassIconButtonBase = React.memo(
 GlassIconButtonBase.displayName = "GlassIconButtonBase";
 
 const styles = StyleSheet.create({
+  // Android: 外两层清零（boxShadow 硬叠加会过重），iOS 保留三层
   shadowAtmosphere: {
-    shadowColor: "#1C1C1E",
-    shadowOffset: SHADOW.medium.shadowOffset,
-    shadowOpacity: SHADOW.medium.shadowOpacity * 0.3,
-    shadowRadius: SHADOW.medium.shadowRadius * 2.5,
-    elevation: 2,
+    ...(isAndroid ? {} : S("#1C1C1E", 0, 1, 3, 0.012)),
+    elevation: 0,
     overflow: "visible",
     borderCurve: "continuous",
   },
   shadowAtmosphereDark: {
-    shadowOpacity: 0.06,
+    ...(isAndroid ? {} : S("#1C1C1E", 0, 1, 3, 0.04)),
   },
   shadowDiffuse: {
-    shadowColor: "#1C1C1E",
-    shadowOffset: SHADOW.medium.shadowOffset,
-    shadowOpacity: SHADOW.medium.shadowOpacity * 0.4,
-    shadowRadius: SHADOW.medium.shadowRadius * 1.2,
-    elevation: 4,
+    ...(isAndroid ? {} : S("#1C1C1E", 0, 0.5, 2, 0.018)),
+    elevation: 0,
     overflow: "visible",
     borderCurve: "continuous",
   },
   shadowDiffuseDark: {
-    shadowOpacity: 0.08,
+    ...(isAndroid ? {} : S("#1C1C1E", 0, 0.5, 2, 0.06)),
   },
   shadowCore: {
-    shadowColor: "#1C1C1E",
-    shadowOffset: SHADOW.medium.shadowOffset,
-    shadowOpacity: SHADOW.medium.shadowOpacity,
-    shadowRadius: SHADOW.medium.shadowRadius,
-    elevation: 5,
+    ...S("#1C1C1E", 0, 0.5, 1, 0.02),
+    elevation: 0,
     overflow: "visible",
     borderCurve: "continuous",
   },
   shadowCoreDark: {
-    shadowOpacity: 0.2,
+    ...S("#1C1C1E", 0, 0.5, 1, 0.08),
   },
   shadowWrapActive: {
     shadowOpacity: 0,

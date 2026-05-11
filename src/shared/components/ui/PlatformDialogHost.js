@@ -3,6 +3,7 @@ import { Keyboard, StyleSheet, Text, TextInput, View } from "react-native";
 
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useLanguage } from "@shared/i18n";
+import { isAndroid } from "@shared/platform/platformCapabilities";
 import {
   getPromptSubmitButton,
   registerPlatformDialogHost,
@@ -10,6 +11,8 @@ import {
 
 import Bounceable from "./Bounceable";
 import DialogModal from "./DialogModal";
+
+const primaryButtonWeight = isAndroid ? "500" : "600";
 
 function PromptDialog({ request, onClose }) {
   const ac = useAdaptiveColors("system");
@@ -89,7 +92,7 @@ function PromptDialog({ request, onClose }) {
                       : isCancel
                         ? ac.text3
                         : ac.text1,
-                    fontWeight: isCancel ? "500" : "600",
+                    fontWeight: isCancel ? "500" : primaryButtonWeight,
                   },
                 ]}
               >
@@ -112,6 +115,13 @@ function ActionSheetDialog({ request, onClose }) {
 
   const { options, callback } = request;
   const labels = options.options || [];
+
+  const handleSelect = (index) => {
+    onClose();
+    requestAnimationFrame(() => {
+      callback?.(index);
+    });
+  };
 
   return (
     <DialogModal
@@ -138,10 +148,7 @@ function ActionSheetDialog({ request, onClose }) {
           return (
             <Bounceable
               key={`${label}_${index}`}
-              onPress={() => {
-                onClose();
-                callback?.(index);
-              }}
+              onPress={() => handleSelect(index)}
               contentStyle={[
                 styles.button,
                 {
@@ -164,7 +171,7 @@ function ActionSheetDialog({ request, onClose }) {
                       : isCancel
                         ? ac.text3
                         : ac.text1,
-                    fontWeight: isCancel ? "500" : "600",
+                    fontWeight: isCancel ? "500" : primaryButtonWeight,
                   },
                 ]}
               >
@@ -212,13 +219,13 @@ export default function PlatformDialogHost() {
 
 const styles = StyleSheet.create({
   title: {
-    fontSize: 18,
-    fontWeight: "600",
+    fontSize: isAndroid ? 17 : 18,
+    fontWeight: primaryButtonWeight,
     textAlign: "center",
   },
   message: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: isAndroid ? 13 : 14,
+    lineHeight: isAndroid ? 19 : 20,
     textAlign: "center",
     marginTop: 8,
     marginBottom: 16,
@@ -235,14 +242,15 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   button: {
-    minHeight: 44,
+    minHeight: isAndroid ? 42 : 44,
     borderRadius: 16,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: isAndroid ? 10 : 12,
   },
   buttonText: {
     fontSize: 15,
+    includeFontPadding: false,
   },
 });

@@ -295,8 +295,28 @@ const FocusTimer = ({
         }
       }
 
-      onComplete?.();
-      resetAndClose();
+      // 询问用户是否需要记录
+      Alert.alert(
+        t("planning.focus.recordTitle", "专注完成"),
+        t("planning.focus.recordMessage", "是否需要记录一下？"),
+        [
+          {
+            text: t("planning.focus.noRecord", "不用了"),
+            style: "cancel",
+            onPress: () => {
+              onComplete?.({ savedSession: saved, action: actionToSave, wantsRecord: false });
+              resetAndClose();
+            },
+          },
+          {
+            text: t("planning.focus.goRecord", "去记录"),
+            onPress: () => {
+              onComplete?.({ savedSession: saved, action: actionToSave, wantsRecord: true });
+              resetAndClose();
+            },
+          },
+        ],
+      );
     } catch (e) {
       console.error("[FocusTimer] saveAndClose failed:", e);
       isSavingRef.current = false;

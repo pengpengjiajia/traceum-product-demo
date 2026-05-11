@@ -64,7 +64,7 @@ export function buildDocumentEditorStyles(config) {
       font-weight: var(--body-weight);
     }
 
-    p, div, h1, h2, h3, blockquote, pre, ul, ol, figure {
+    p, div, h1, h2, h3, h4, h5, h6, blockquote, pre, ul, ol, figure {
       box-sizing: border-box;
     }
 
@@ -77,7 +77,7 @@ export function buildDocumentEditorStyles(config) {
       letter-spacing: 0;
     }
 
-    h1, h2, h3 {
+    h1, h2, h3, h4, h5, h6 {
       position: relative;
       margin: 24px 0 12px;
       color: #111111;
@@ -101,29 +101,75 @@ export function buildDocumentEditorStyles(config) {
       font-weight: 500;
     }
 
-    h1.active-block::before,
-    h2.active-block::before,
-    h3.active-block::before {
-      color: var(--syntax);
+    h4 {
+      font-size: var(--body-size);
+      line-height: 24px;
+      font-weight: 500;
+    }
+
+    h5 {
+      font-size: calc(var(--body-size) - 1px);
+      line-height: 22px;
+      font-weight: 500;
+    }
+
+    h6 {
+      font-size: calc(var(--body-size) - 2px);
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .md-source-block {
+      white-space: pre-wrap;
+    }
+
+    p.md-source-block-h1,
+    li.md-source-block-h1 {
+      font-size: var(--title-size);
+      line-height: var(--title-line);
       font-weight: 600;
     }
 
-    h1.active-block::before { content: "# "; }
-    h2.active-block::before { content: "## "; }
-    h3.active-block::before { content: "### "; }
+    p.md-source-block-h2,
+    li.md-source-block-h2 {
+      font-size: var(--lead-size);
+      line-height: var(--lead-line);
+      font-weight: 600;
+    }
 
-    .md-source-marker {
-      display: inline-block;
-      color: var(--syntax);
-      font-style: normal;
+    p.md-source-block-h3,
+    li.md-source-block-h3 {
+      font-size: var(--body-size);
+      line-height: 27px;
       font-weight: 500;
-      text-decoration: none !important;
-      background: transparent;
-      padding: 0;
-      border-radius: 0;
-      font-family: inherit;
-      font-size: inherit;
-      line-height: inherit;
+    }
+
+    p.md-source-block-h4,
+    li.md-source-block-h4 {
+      font-size: var(--body-size);
+      line-height: 24px;
+      font-weight: 500;
+    }
+
+    p.md-source-block-h5,
+    li.md-source-block-h5 {
+      font-size: calc(var(--body-size) - 1px);
+      line-height: 22px;
+      font-weight: 500;
+    }
+
+    p.md-source-block-h6,
+    li.md-source-block-h6 {
+      font-size: calc(var(--body-size) - 2px);
+      line-height: 22px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    p.md-source-block-quote,
+    li.md-source-block-quote {
+      color: var(--syntax);
     }
 
     strong, b {
@@ -134,10 +180,18 @@ export function buildDocumentEditorStyles(config) {
     em, i {
       font-style: italic;
       color: #48484A;
+      padding-right: 2px;
     }
 
     s, strike {
       color: #AEAEB2;
+    }
+
+    mark {
+      border-radius: 4px;
+      background: rgba(255, 214, 10, 0.30);
+      color: inherit;
+      padding: 1px 3px;
     }
 
     code {
@@ -174,12 +228,6 @@ export function buildDocumentEditorStyles(config) {
       background: rgba(60,60,67,0.035);
     }
 
-    blockquote.active-block::before {
-      content: "> ";
-      color: var(--syntax);
-      font-weight: 600;
-    }
-
     ul, ol {
       margin: 8px 0 16px;
       padding: 0;
@@ -211,12 +259,6 @@ export function buildDocumentEditorStyles(config) {
       font-weight: 500;
     }
 
-    ul > li.active-block::before {
-      content: "-";
-      color: var(--syntax);
-      text-align: left;
-    }
-
     ol > li {
       counter-increment: ordered-item;
     }
@@ -231,6 +273,59 @@ export function buildDocumentEditorStyles(config) {
       font-size: 0.86em;
       font-weight: 500;
       text-align: left;
+    }
+
+    ul > li.md-source-block::before,
+    ol > li.md-source-block::before {
+      content: "";
+    }
+
+    li.task-item {
+      padding-left: 30px;
+    }
+
+    li.task-item::before {
+      content: "";
+      position: absolute;
+      left: 1px;
+      top: 6px;
+      width: 15px;
+      height: 15px;
+      border-radius: 5px;
+      border: 1.5px solid #C7C7CC;
+      background: rgba(255,255,255,0.75);
+      box-sizing: border-box;
+    }
+
+    li.task-item.task-checked::before {
+      border-color: #2F6FED;
+      background: #2F6FED;
+    }
+
+    li.task-item.task-checked {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    li.task-item.task-checked::after {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: 9px;
+      width: 7px;
+      height: 4px;
+      border-left: 2px solid white;
+      border-bottom: 2px solid white;
+      transform: rotate(-45deg);
+    }
+
+    li.task-item.active-block::before,
+    li.task-item.md-source-block::before,
+    li.task-item.active-block::after,
+    li.task-item.md-source-block::after {
+      content: "";
+      border: 0;
+      background: transparent;
     }
 
     hr {

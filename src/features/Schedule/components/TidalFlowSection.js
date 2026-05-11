@@ -47,6 +47,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   diaryHintText,
   focusDisplay,
   actionThoughtsMap,
+  focusMinutesByPlan,
   // callbacks
   onOpenPlanDetail,
   onEnergyFill,
@@ -63,6 +64,9 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
   onDayRecordAccessoryStateChange,
   renderAction,
   timelineCanvasMinHeight = 360,
+  recordMode,
+  onEnterRecordMode,
+  onExitRecordMode,
 
   exploreLabel,
   ac,
@@ -92,6 +96,12 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
     onToggleDaseinView?.();
   }, [onToggleDaseinView]);
 
+  // ── 关闭日记面板时同步退出记录模式 ──
+  const handleCloseRecordPanel = useCallback(() => {
+    closeRecordPanel();
+    onExitRecordMode?.();
+  }, [closeRecordPanel, onExitRecordMode]);
+
   const modeLabel = isDaseinView
     ? t("schedule.header.direction", "朝向")
     : t("schedule.header.now", "当下");
@@ -119,6 +129,8 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
           isDaseinView={isDaseinView}
           openDiaryTab={openDiaryTab}
           isDiaryView={isDiaryView}
+          recordMode={recordMode}
+          onEnterRecordMode={onEnterRecordMode}
           diaryHintText={diaryHintText}
           focusDisplay={focusDisplay}
           onNavigatePlanning={onNavigatePlanning}
@@ -130,7 +142,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
               <DayRecordCard
                 todayDiary={todayDiary}
                 selectedDate={selectedDate}
-                onClose={closeRecordPanel}
+                onClose={handleCloseRecordPanel}
                 onDiarySaved={onDiarySaved}
                 onAccessoryStateChange={onDayRecordAccessoryStateChange}
                 ac={ac}
@@ -155,6 +167,7 @@ const TidalFlowSection = React.memo(function TidalFlowSection({
                   ac={ac}
                   isDaseinView={isDaseinView}
                   daseinGroups={daseinGroups}
+                  focusMinutesByPlan={focusMinutesByPlan}
                 />
               </View>
             </View>

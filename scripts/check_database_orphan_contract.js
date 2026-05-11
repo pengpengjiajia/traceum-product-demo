@@ -23,6 +23,7 @@ const VALID_LINK_ORIGINS = [
   "upgrade",
   "system",
   "auto_goal_project",
+  "action_moment",
   "unknown",
 ];
 

@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useMemo, useRef } from "react";
-import { View, Text, TextInput, ScrollView } from "react-native";
+import { View, Text, TextInput, ScrollView, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 
@@ -9,6 +9,7 @@ import { useLanguage } from "@shared/i18n";
 import { getThoughtTagAttribute } from "@shared/theme/constants";
 import { formatLocalDate } from "@shared/utils/date";
 import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
+import ActionMomentList from "../../Schedule/components/ActionMomentList";
 import BioDetailBlockEditor from "./BioDetailBlockEditor";
 import useEditorAccessoryStack from "./useEditorAccessoryStack";
 
@@ -102,6 +103,8 @@ function BioDetailBody({
   pickInlineImage,
   removeImage,
   onScroll,
+  actionMoments = [],
+  momentDate,
 }) {
   const { t } = useLanguage();
   const tagAttribute = useMemo(
@@ -130,10 +133,12 @@ function BioDetailBody({
   );
 
   const hasBottomImages = Array.isArray(images) && images.length > 0;
+  const hasActionMoments = actionMoments.length > 0;
   const hasFooterSections =
     iterationLogs.length > 0 ||
     plantedPlans.length > 0 ||
-    backlinks.length > 0;
+    backlinks.length > 0 ||
+    hasActionMoments;
   const {
     scrollRef,
     documentContentStyle,
@@ -202,6 +207,9 @@ function BioDetailBody({
           value={title}
           onChangeText={setTitle}
           editable={!readOnly}
+          multiline
+          scrollEnabled={false}
+          blurOnSubmit
         />
 
         {thoughtTagLabel || thoughtColor ? (
@@ -392,6 +400,10 @@ function BioDetailBody({
                   ))}
                 </View>
               ) : null}
+
+              {hasActionMoments ? (
+                <ActionMomentList momentDate={momentDate} />
+              ) : null}
             </View>
           </>
         ) : null}
@@ -443,5 +455,40 @@ function BioDetailBody({
     </View>
   );
 }
+
+const localStyles = StyleSheet.create({
+  actionMomentsContainer: {
+    marginTop: 12,
+  },
+  actionMomentsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  actionMomentsHeaderText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: COLORS.secondaryText,
+    marginLeft: 6,
+  },
+  actionMomentCard: {
+    backgroundColor: "rgba(0,0,0,0.03)",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 6,
+  },
+  actionMomentActionTitle: {
+    fontSize: 13,
+    fontWeight: "500",
+    color: COLORS.secondaryText,
+    marginBottom: 2,
+  },
+  actionMomentText: {
+    fontSize: 15,
+    color: "#2C2C2E",
+    lineHeight: 22,
+  },
+});
 
 export default memo(BioDetailBody);

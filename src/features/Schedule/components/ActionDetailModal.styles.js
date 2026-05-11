@@ -5,7 +5,7 @@
  */
 
 import { StyleSheet } from "react-native";
-import { SHADOW } from "@shared/theme";
+import { SHADOW, S } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -37,11 +37,8 @@ export const getStyles = (ac) =>
       backgroundColor: ac.cardBg,
       borderRadius: 20,
       marginBottom: 0,
-      shadowColor: ac.shadow,
-      shadowOffset: SHADOW.light.shadowOffset,
-      shadowOpacity: SHADOW.light.shadowOpacity,
-      shadowRadius: SHADOW.light.shadowRadius,
-      elevation: 2,
+      ...S(ac.shadow, 0, 0, 8, 0.06),
+      elevation: 0,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
@@ -241,8 +238,7 @@ export const getStyles = (ac) =>
 
     // Detail card sections
     sectionDivider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: ac.cardBorder,
+      height: 0,
       marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
     },
     detailBlock: {
@@ -256,8 +252,6 @@ export const getStyles = (ac) =>
       alignItems: "center",
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
       paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     detailRowNoBorder: {
       flexDirection: "row",
@@ -311,8 +305,6 @@ export const getStyles = (ac) =>
         SCHEDULE_DETAIL_CARD_SPACING.rowIconGap,
       paddingRight: 4,
       paddingBottom: 4,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     frequencySubRow: {
       flexDirection: "row",
@@ -397,11 +389,8 @@ export const getStyles = (ac) =>
       borderRadius: 3,
       backgroundColor: "#3C3C43",
       marginRight: 6,
-      shadowColor: "#3C3C43",
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.5,
-      shadowRadius: 4,
-      elevation: 2,
+      ...S("#3C3C43", 0, 0, 4, 0.5),
+      elevation: 0,
     },
     syncStatusText: { ...SCHEDULE_DETAIL_TEXT.caption, color: "#3C3C43" },
 

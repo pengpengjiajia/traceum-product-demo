@@ -55,6 +55,7 @@ export default function useActionDurationScrub({
   action,
   onEnergyFill,
   onScrollLock,
+  scrubDisabled = false,
 }) {
   const scrubX = useRef(new Animated.Value(0)).current;
   const trackWidthRef = useRef(0);
@@ -211,9 +212,9 @@ export default function useActionDurationScrub({
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, gestureState) =>
-          shouldClaimHorizontal(gestureState),
+          !scrubDisabled && shouldClaimHorizontal(gestureState),
         onMoveShouldSetPanResponderCapture: (_, gestureState) =>
-          shouldClaimHorizontal(gestureState),
+          !scrubDisabled && shouldClaimHorizontal(gestureState),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (event, gestureState) => {
           beginScrub(event, gestureState);

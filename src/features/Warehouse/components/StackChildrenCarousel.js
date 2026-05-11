@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Bounceable from "@shared/components/ui/Bounceable";
-import { GLASS, TOOLBAR_ICON } from "@shared/theme";
+import { GLASS, TOOLBAR_ICON , S } from "@shared/theme";
 import { useLanguage } from "@shared/i18n";
 import styles from "../screens/AddItemScreen.styles";
 
@@ -75,10 +75,7 @@ export default function StackChildrenCarousel({
                 height: CHILD_CARD_SIZE,
                 borderRadius: CHILD_IMAGE_RADIUS,
                 borderCurve: "continuous",
-                shadowColor: "#000000",
-                shadowOffset: { width: 0, height: 0 },
-                shadowOpacity: 0.06 * 0.3,
-                shadowRadius: 3 * 2.5,
+                ...S("#000000", 0, 0, 3, 0.06),
               }}
             >
               <View
@@ -87,10 +84,7 @@ export default function StackChildrenCarousel({
                   height: "100%",
                   borderRadius: CHILD_IMAGE_RADIUS,
                   borderCurve: "continuous",
-                  shadowColor: "#000000",
-                  shadowOffset: { width: 0, height: 0 },
-                  shadowOpacity: 0.06 * 0.4,
-                  shadowRadius: 3 * 1.2,
+                  ...S("#000000", 0, 0, 3, 0.06),
                 }}
               >
                 <View
@@ -99,11 +93,8 @@ export default function StackChildrenCarousel({
                     height: "100%",
                     borderRadius: CHILD_IMAGE_RADIUS,
                     borderCurve: "continuous",
-                    shadowColor: "#000000",
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.06,
-                    shadowRadius: 3,
-                    elevation: 3,
+                    ...S("#000000", 0, 0, 3, 0.06),
+                    elevation: 0,
                   }}
                 >
                   <View

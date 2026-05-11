@@ -59,7 +59,7 @@ const RINGS = {
     projectRing: 46,
     habitRing: 74,
     thoughtFirst: 125,
-    itemSecond: 160,
+    itemSecond: 158,
 };
 
 function getCategoryDepth(n) {
@@ -268,8 +268,43 @@ function initGraph(data) {
         });
     }
 
+    // BFS traversal that groups connected nodes together on the ring.
+    // Nodes in the same connected component are placed adjacent, preventing
+    // long cross-graph lines between distant ring positions.
+    function bfsComponentOrder(ringNodes) {
+        if (ringNodes.length <= 1) return ringNodes;
+        const ringIds = new Set(ringNodes.map(n => n.id));
+        // Sort seeds by degree (hubs first) for stable deterministic ordering
+        const sorted = [...ringNodes].sort((a, b) => {
+            const degreeDiff = (adj[b.id]?.length || 0) - (adj[a.id]?.length || 0);
+            if (degreeDiff !== 0) return degreeDiff;
+            return String(a.title || a.id).localeCompare(String(b.title || b.id));
+        });
+        const visited = new Set();
+        const ordered = [];
+
+        for (const startNode of sorted) {
+            if (visited.has(startNode.id)) continue;
+            const queue = [startNode];
+            visited.add(startNode.id);
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                ordered.push(curr);
+                const neighbors = (adj[curr.id] || [])
+                    .filter(nid => ringIds.has(nid) && !visited.has(nid));
+                // Sort neighbors by degree for deterministic BFS order
+                neighbors.sort((a, b) => (adj[b]?.length || 0) - (adj[a]?.length || 0));
+                neighbors.forEach(nid => {
+                    visited.add(nid);
+                    queue.push(nodeMap[nid]);
+                });
+            }
+        }
+        return ordered;
+    }
+
     function getRingOrder(ringNodes) {
-        return getHierarchyOrder(ringNodes) || getStableRingOrder(ringNodes);
+        return getHierarchyOrder(ringNodes) || bfsComponentOrder(ringNodes);
     }
 
     function getRingStartAngle(ringR) {
@@ -297,8 +332,8 @@ function initGraph(data) {
 
     function getNaturalRingBandWidth(ringR) {
         if (ringR <= RINGS.habitRing) return 8;
-        if (ringR <= RINGS.thoughtFirst) return 26;
-        return 44;
+        if (ringR <= RINGS.thoughtFirst) return 16;
+        return 14;
     }
 
     function getNaturalSlotPlacement(node, slot, ringR, count, index) {

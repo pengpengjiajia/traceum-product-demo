@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { PILL } from "@shared/theme";
+import { PILL , S } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 export const PILL_H = PILL.height;
@@ -47,10 +47,7 @@ export const styles = StyleSheet.create({
     color: "#8E8E93",
   },
   deleteBadge: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 2,
-    elevation: 2,
+    ...S("#000000", 0, 0, 2, 0.06),
+    elevation: 0,
   },
 });

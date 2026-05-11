@@ -3,7 +3,7 @@ import { StyleSheet, View, Text, ScrollView } from "react-native";
 import { Image } from "expo-image";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useLanguage } from "@shared/i18n";
-import { HOME_TEXT, READING } from "@shared/theme";
+import { HOME_TEXT, READING , S } from "@shared/theme";
 
 const COLORS = {
     primaryText: '#1C1C1E',
@@ -117,11 +117,8 @@ const styles = StyleSheet.create({
         marginBottom: 10,
         borderWidth: 1,
         borderColor: "#EEE",
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.05,
-        shadowRadius: 2,
-        elevation: 1,
+        ...S("#000", 0, 1, 2, 0.05),
+        elevation: 0,
     },
     cardRow: {
         flexDirection: "row",

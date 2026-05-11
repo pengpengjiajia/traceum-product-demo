@@ -23,6 +23,7 @@ export default function ItemIdentitySection({
   handleAddImage,
   secondaryTextColor,
 }) {
+  const [isNameFocused, setIsNameFocused] = React.useState(false);
   const { theme } = useTheme();
   const { t } = useLanguage();
   const colors = theme.colors;
@@ -49,19 +50,22 @@ export default function ItemIdentitySection({
     colors.line || colors.background,
   ];
   const placeholderIconColor = theme.dark ? colors.secondaryText : "#C4C8CC";
+  const namePlaceholder = t("warehouse.detail.namePlaceholder", "输入实体名称");
 
   return (
     <>
       <View style={styles.headerBlock}>
         <TextInput
           style={[styles.titleInput, { color: titleColor }]}
-          placeholder={t("warehouse.detail.namePlaceholder", "输入实体名称")}
+          placeholder={isNameFocused && !name ? "" : namePlaceholder}
           placeholderTextColor={mutedTextColor}
           value={name}
           onChangeText={(text) => {
             nameRef.current = text;
             setName(text);
           }}
+          onFocus={() => setIsNameFocused(true)}
+          onBlur={() => setIsNameFocused(false)}
           returnKeyType="done"
         />
 
@@ -206,7 +210,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.021,
     shadowRadius: 8,
-    elevation: 1,
+    elevation: 0,
   },
   subtitleCapsule: {
     borderRadius: 999,

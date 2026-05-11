@@ -42,11 +42,21 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | BioDetail 键盘附件补偿 | 键盘 / @面板出现时，正文滚动内容必须额外加 MarkdownToolbar、@动作条、@建议列表的 bottom clearance；附件栈变高时必须主动 scroll 当前正文，避免光标行被底部附件栈遮挡 |
 | BioDetail 顶部保护 | 页面仍在标题/顶部 clearance 区域时，键盘或 @面板出现不得主动 `scrollTo`，避免标题被推到返回按钮下方 |
 | BioDetail 工具栏命令化 | 传 `commandTargetRef` 后，`MarkdownToolbar` 必须调用 `applyMarkdownCommand`，禁止 RN selection 字符串切片 |
-| BioDetail 选区格式不外溢 | B/I/S/code 对非折叠选区必须显式包 inline node，并把 caret 放到格式节点后的普通文本落点；已在同类 inline 格式内的选区再次点击必须取消该格式，禁止嵌套 strong/em/s/code；后续输入不得继承刚应用的格式 |
-| H 必须真实渲染 | H/H1/H2/H3 变成真实 h1/h2/h3；active block 显示源码标记，非 active block 渲染标题字号 |
-| 当前块 inline 源码标记 | active block 内的 B/I/S/code 必须显示真实可编辑的 `**` / `*` / `~~` / `` ` `` 源码标记；这些标记必须进入 DOM 文本与 Markdown 序列化链路，允许逐字符选择/删除；禁止用 CSS `::before/::after` 伪元素假显示 |
-| inline 格式重复点击 | B/I/S/code 选区若已完整处在同类格式内，再点同一按钮必须解包取消该格式；无论 iOS 把选区边界放在 inline 节点内部、节点边界还是真实源码 marker 上，都必须反查同一个已格式化片段后解包；禁止生成 `****文字****`、`~~~~文字~~~~` 等重复包裹 |
-| 滚动不退出编辑 | BioDetail 外层 `ScrollView keyboardDismissMode="none"`；键盘隐藏只隐藏 toolbar |
+| BioDetail 选区格式不外溢 | B/I/S/code/highlight 在 active source block 内只允许插入真实 Markdown 文本标记；inactive 富文本 DOM 中才允许 `<strong>/<em>/<s>/<code>/<mark>` 标签。再次点击同类格式必须能删除外侧真实标记，禁止生成 `****文字****`、`~~~~文字~~~~`、`====文字====` 等重复包裹 |
+| H 必须真实渲染 | H1-H6 全部支持；active block 用 `activateSourceBlock` 调 `blockToMarkdown()` 转为 `<p class="md-source-block">## 真实文本</p>`，`##` 是真实 DOM 文本可逐字删除；非 active block 渲染为 `<h1>-<h6>` 标签 |
+| 当前块源码真实化 | P/DIV/H1-H6/BLOCKQUOTE/LI 进入编辑态必须统一变成纯 Markdown 文本 source block；`#`、`>`、`-`、`1.`、`**`、`*`、`~~`、`` ` ``、`==` 都必须是普通文本节点，可逐字符选择/删除；禁止用 marker span 或 CSS `::before/::after` 假显示 Markdown 标点 |
+| 源码块生命周期 | 任何块进入编辑态前必须由 `blockToMarkdown` 同步其文本状态，禁止修改未激活的块；离开当前块必须触发 `deactivateSourceBlock` 按文本前缀重新解析成预览渲染，`## 标题` 可升为 H2，删除 `## ` 可降为 P，删除列表前缀可降为 P；显式 blur / 收起键盘必须调用 `exitSourceEditingMode(true)`，重置 `isComposing`，清掉 `.active-block` 并把当前 source block 全部渲染回富文本 |
+| 块级嵌套源码渲染 | Blockquote ( `>` ) 与 List ( `-` / `1.` / `- [ ]` ) 在 active 状态下必须包含真实可编辑源码前缀；列表项前缀删除后离开块必须真正退出列表，不能在序列化时重新补回 |
+| IME 保护机制 | 在 `compositionstart` 到 `compositionend` 期间，禁止触发 `autoSave` 或 `serializeBlock` 导致的 DOM 重绘，防止输入法候选框因 WebView 重渲染而消失 |
+| 递归深度保护 | 禁止在 `contenteditable` 内部进行无限嵌套的 DOM 序列化；任何 `recursiveParse` 必须具备 `depthLimit`，超过 5 层嵌套强制截断 |
+| 列表层级序列化 | 序列化列表时必须追踪 `indent-level`，确保每一层级的 `<li>` 对应正确的 `tab` 缩进字符；禁止将不同层级的列表混入同一 `ul` 节点 |
+| Enter 续行规则 | 列表项末尾回车 → 新建同级 LI（task-item 继承 `task-item` class）；空列表项回车 → 退出列表变 `<p>`；引用内回车 → 新建 `<blockquote>`；空引用回车 → 退出引用变 `<p>`。WebView `keydown` 完全接管 Enter，不依赖浏览器默认行为 |
+| 高亮 `==text==` | `inlineMarkdownToHtml` 解析 `==text==` → `<mark>`；`inlineNodeToMarkdown` 序列化 `MARK` → `==text==`；源码块内工具栏直接插入/删除真实 `==` 文本；工具栏通过 `toggleHighlight` 命令调用 `applyInlineFormat("mark", "hiliteColor")` |
+| 打勾列表 `- [ ] / - [x]` | `collectList` 解析 `- [ ] / - [x]` → `<li class="task-item" data-checked="false/true">`；序列化检测 `task-item` class 输出 `- [ ] / - [x]` 前缀；active source block 显示真实 `- [ ]`/`- [x]` 前缀；点击 checkbox 区域切换 `data-checked` + `task-checked` class；`toggleTaskList` 命令在源码态修改文本前缀 |
+| 缩进命令 | `indentBlock` / `outdentBlock` 通过 `document.execCommand("indent"/"outdent")` 实现；工具栏按钮通过 `action` type 派发 |
+| inline 格式重复点击 | B/I/S/code/highlight 选区若已完整处在同类格式内，再点同一按钮必须取消该格式；无论 iOS 把选区边界放在源码标点内侧、外侧还是正文中，都必须按文本上下文删除同一组真实标点；禁止生成 `****文字****`、`~~~~文字~~~~`、`====文字====` 等重复包裹 |
+| 第三方键盘隐藏兜底 | 第三方输入法收起键盘可能不触发 WebView `blur` / `compositionend`；`KeyboardMarkdownAccessory` 必须在 `keyboardVisible: true → false` 时调用 `commandTargetRef.current.exitMarkdownEditing()`，WebView 也必须用 `visualViewport.resize` 兜底调用 `exitSourceEditingMode(true)` |
+| 滚动不退出编辑 | BioDetail 外层 `ScrollView keyboardDismissMode="none"`；普通滚动不得让编辑器失焦；用户显式收起键盘 / `blur` 时必须退出当前 Markdown 源码态并完整渲染当前块 |
 | DayRecord 复用文档编辑器 | DayRecord 编辑态使用 `ThoughtDocumentEditor`，与 BioDetail 共用 WebView contenteditable、@mention、MarkdownToolbar 命令桥；只读预览可用 `markdownToStyledChildren(..., "none", true)` |
 | DayRecord 附件栈根层承载 | DayRecord 的 MarkdownToolbar / MentionAssistPanel 必须通过 `DaseinViewContent` 根层 host 渲染在当下页 `ScrollView` 外，与 BioDetail 的页面根层附件栈同构；`DayRecordCard` 内部只能保留兜底 host，禁止在当下页实际使用卡片内绝对定位或流式 toolbar |
 | Live Preview 有预算 | 超过 `MAX_STYLED_PREVIEW_CHARS=16000` 或 `MAX_STYLED_PREVIEW_LINES=260` 必须 plain input 降级 |
@@ -88,6 +98,9 @@ depends: [sys-dev-principles, sys-ui-design, sys-platform-layering]
 | 输入桥分层 | `.shared.js` 组装工具栏和可见性；宿主包装只在 `.ios.js` / `.android.js` |
 | 页面轻平台差异走 capability | `BioDetailScreen` / `DayRecordCard` / `SearchOverlay` 禁止本地写业务性 `Platform.OS` |
 | Markdown 文本块禁止 Bounceable | BioDetail 正文点击交给原生 selection；图片点击仍可上报宿主预览 |
+| 工具栏混合图标库 | `ToolbarButton` 通过 `item.iconFamily === "mci"` 分派 `MaterialCommunityIcons`，否则走 `Ionicons`；italic 用 MCI `format-italic`、highlight 用 MCI `format-color-highlight`；`iconSize` 默认 18，`iconStyle` 支持逐项微调 |
+| MCI 图标基线对齐 | MaterialCommunityIcons 视觉重心比 Ionicons/文字标签偏高，必须加 `iconStyle: { marginTop: 3 }` 下压对齐；Android `btn` 为 `32×32`，iOS 为 `minWidth:40 / h:36 + paddingHorizontal:8`，这是合理的平台尺寸差异 |
+| 高亮视觉：平面荧光黄 | `mark` CSS 只用 `background: rgba(255, 214, 10, 0.30)` + `border-radius: 4px` + `padding: 1px 3px`；禁止加 `border-bottom`（会产生立体感）；工具栏图标保持黑白 `#3C3C43`，正文高亮保持荧光黄 |
 
 ## 修改门禁
 

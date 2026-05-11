@@ -19,12 +19,20 @@ import {
   KeyboardAvoidingView,
   Pressable,
   Text,
+  ScrollView,
+  StyleSheet,
 } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import ThoughtDocumentEditor from "@engines/thought-template/ThoughtDocumentEditor";
 import MentionAssistPanel from "@engines/thought-template/MentionAssistPanel";
 import useMentionActions from "@engines/thought-template/useMentionActions";
-import { hasMeaningfulMarkdownContent } from "@shared/database";
+import {
+  hasMeaningfulMarkdownContent,
+  getActionMomentThoughtsByDate,
+  saveActionMomentThought,
+  deleteEmptyActionMomentThought,
+} from "@shared/database";
+import { markdownToStyledChildren } from "@engines/thought-template/LiveMarkdownEditor";
 import KeyboardMarkdownAccessory from "@shared/components/ui/KeyboardMarkdownAccessory";
 import { useLanguage } from "@shared/i18n";
 import {
@@ -77,6 +85,65 @@ const DayRecordCard = ({
     onDiarySaved,
     initiallyEditing: true,
   });
+
+  // ── 行动记录预览列表 ──
+  const [actionMoments, setActionMoments] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const map = await getActionMomentThoughtsByDate(selectedDate);
+        if (cancelled) return;
+        // 扁平化为有序列表
+        const flat = Object.values(map).flat();
+        flat.sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+        setActionMoments(flat);
+      } catch {
+        if (!cancelled) setActionMoments([]);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [selectedDate]);
+
+  const handleMomentPress = useCallback(async (moment) => {
+    // 先保存当前日记草稿
+    await saveNow({ showAlert: false });
+    // 导航到 BioDetail 编辑该行动记录
+    navigation.navigate("BioDetail", {
+      bioItem: {
+        id: moment.id,
+        type: "thought",
+        title: moment.title || "",
+        content: moment.content || "",
+        images: moment.images || [],
+        date: moment.date || selectedDate,
+      },
+      onSave: async (newBioItem) => {
+        const hasContent =
+          hasMeaningfulMarkdownContent(newBioItem.content) ||
+          (newBioItem.images && newBioItem.images.length > 0);
+        if (!hasContent) {
+          if (newBioItem.id) {
+            await deleteEmptyActionMomentThought(newBioItem.id);
+          }
+          return null;
+        }
+        const thoughtId = await saveActionMomentThought({
+          actionId: moment.action_id,
+          dateStr: selectedDate,
+          title: "",
+          content: newBioItem.content,
+          images: newBioItem.images,
+          thoughtId: newBioItem.id || null,
+        });
+        return thoughtId;
+      },
+      onEmptySave: async (thoughtId) => {
+        await deleteEmptyActionMomentThought(thoughtId);
+      },
+      defaultTitle: "",
+    });
+  }, [saveNow, navigation, selectedDate]);
 
   const {
     toolbarContent,
@@ -280,6 +347,49 @@ const DayRecordCard = ({
             <Text style={s.diaryPreviewText}>{diaryPreviewChildren}</Text>
           </Pressable>
         )}
+
+        {/* ── 行动记录预览 ── */}
+        {actionMoments.length > 0 && (
+          <View style={momentStyles.section}>
+            <Text style={[momentStyles.sectionLabel, { color: ac?.text3 || "#8E8E93" }]}>
+              {t("schedule.dayRecord.actionMoments", "行动记录")}
+            </Text>
+            <ScrollView
+              horizontal={false}
+              style={momentStyles.list}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {actionMoments.map((m) => {
+                const preview = m.content
+                  ? markdownToStyledChildren(m.content.substring(0, 80))
+                  : t("schedule.dayRecord.emptyMoment", "空记录");
+                return (
+                  <Pressable
+                    key={m.id}
+                    style={momentStyles.item}
+                    onPress={() => handleMomentPress(m)}
+                  >
+                    {m.action_title ? (
+                      <Text
+                        style={[momentStyles.actionTitle, { color: ac?.text2 || "#636366" }]}
+                        numberOfLines={1}
+                      >
+                        {m.action_title}
+                      </Text>
+                    ) : null}
+                    <Text
+                      style={[momentStyles.preview, { color: ac?.text1 || "#1C1C1E" }]}
+                      numberOfLines={2}
+                    >
+                      {preview}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
       </View>
 
       {!shouldUseRootAccessory && mentionAssistElement ? (
@@ -301,3 +411,38 @@ const DayRecordCard = ({
 };
 
 export default DayRecordCard;
+
+const momentStyles = StyleSheet.create({
+  section: {
+    marginTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(60,60,67,0.08)",
+    paddingTop: 10,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    letterSpacing: 0.2,
+    textTransform: "uppercase",
+    marginBottom: 6,
+  },
+  list: {
+    maxHeight: 160,
+  },
+  item: {
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: "rgba(60,60,67,0.06)",
+  },
+  actionTitle: {
+    fontSize: 12,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  preview: {
+    fontSize: 14,
+    lineHeight: 20,
+    letterSpacing: -0.15,
+  },
+});

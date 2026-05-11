@@ -1,10 +1,11 @@
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import { useWallpaper } from "@shared/context/WallpaperContext";
-import { GLASS, SHADOW } from "@shared/theme";
+import { GLASS, SHADOW, S } from "@shared/theme";
 
-const BASE_OPACITY = SHADOW.medium.shadowOpacity;
-const BASE_RADIUS = SHADOW.medium.shadowRadius;
+// 硬编码 base 值（SHADOW.medium 在 Android 上通过 S() 只返回 boxShadow，无 .shadowOpacity/.shadowRadius）
+const BASE_OPACITY = 0.06;
+const BASE_RADIUS = 3;
 
 const GlassCardBase = React.memo(
   ({ children, style, allowOverflow = false, BlurComponent = null }) => {
@@ -72,23 +73,14 @@ const styles = StyleSheet.create({
   },
   shadow3: {
     marginBottom: GLASS.marginBottom,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY * 0.3,
-    shadowRadius: BASE_RADIUS * 2.5,
-    elevation: 6,
+    ...S("#000", 0, 0, BASE_RADIUS * 2.5, BASE_OPACITY * 0.3),
+    elevation: 0,
   },
   shadow2: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY * 0.4,
-    shadowRadius: BASE_RADIUS * 1.2,
+    ...S("#000", 0, 0, BASE_RADIUS * 1.2, BASE_OPACITY * 0.4),
   },
   shadow1: {
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: BASE_OPACITY,
-    shadowRadius: BASE_RADIUS,
+    ...S("#000", 0, 0, BASE_RADIUS, BASE_OPACITY),
   },
   card: {
     flex: 1,

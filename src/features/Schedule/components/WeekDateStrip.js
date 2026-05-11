@@ -179,6 +179,7 @@ export default function WeekDateStrip({
   onSelectDate,
   onScrollLock,
   ac,
+  disabled = false,
 }) {
   const { t } = useLanguage();
   const weekDragX = useRef(new Animated.Value(0)).current;
@@ -281,10 +282,11 @@ export default function WeekDateStrip({
 
   const handleDatePress = useCallback(
     (dateStr) => {
+      if (disabled) return;
       if (Date.now() < ignorePressUntilRef.current) return;
       onSelectDate?.(dateStr);
     },
-    [onSelectDate],
+    [disabled, onSelectDate],
   );
 
   const weekPanResponder = useMemo(
@@ -292,9 +294,9 @@ export default function WeekDateStrip({
       PanResponder.create({
         onStartShouldSetPanResponder: () => false,
         onMoveShouldSetPanResponder: (_, gestureState) =>
-          !isWeekAnimatingRef.current && shouldClaimWeekSwipe(_, gestureState),
+          !disabled && !isWeekAnimatingRef.current && shouldClaimWeekSwipe(_, gestureState),
         onMoveShouldSetPanResponderCapture: (_, gestureState) =>
-          !isWeekAnimatingRef.current && shouldClaimWeekSwipe(_, gestureState),
+          !disabled && !isWeekAnimatingRef.current && shouldClaimWeekSwipe(_, gestureState),
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: () => {
           setWeekSwipeLocked(true);

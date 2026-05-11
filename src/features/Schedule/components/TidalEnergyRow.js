@@ -33,6 +33,7 @@ export const ActionRow = React.memo(({
     isLastTimeAnchor = false,
     isCurrent = false,
     linkedThoughts = [],
+    overrideDurationLabel,
 }) => {
     const { t } = useLanguage();
     const display = useMemo(
@@ -72,7 +73,7 @@ export const ActionRow = React.memo(({
                         <ActionTimeLabelStack
                             visible={shouldShowTimeAnchor}
                             startTime={display.startTime}
-                            durationLabel={display.durationLabel}
+                            durationLabel={overrideDurationLabel !== undefined ? overrideDurationLabel : display.durationLabel}
                             textColor={ac.text2}
                         />
 

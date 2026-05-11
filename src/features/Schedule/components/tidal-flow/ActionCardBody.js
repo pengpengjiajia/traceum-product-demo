@@ -122,7 +122,35 @@ export default function ActionCardBody({
                     >
                         {display.title}
                     </Text>
-                    {display.description ? (
+                    {/* 备注在上，当日记录在下，纯文本堆叠 */}
+                    {display.notePreview ? (
+                        <Text
+                            style={[
+                                styles.actionDescription,
+                                { color: descriptionTextColor },
+                                checked && styles.actionDescriptionDone,
+                                scrubActive && styles.actionTextScrubbing,
+                            ]}
+                            numberOfLines={2}
+                        >
+                            {display.notePreview}
+                        </Text>
+                    ) : null}
+                    {display.momentPreview ? (
+                        <Text
+                            style={[
+                                styles.actionDescription,
+                                { color: descriptionTextColor },
+                                checked && styles.actionDescriptionDone,
+                                scrubActive && styles.actionTextScrubbing,
+                            ]}
+                            numberOfLines={2}
+                        >
+                            {display.momentPreview}
+                        </Text>
+                    ) : null}
+                    {/* 兜底：两者都无时用旧 description */}
+                    {!display.notePreview && !display.momentPreview && display.description ? (
                         <Text
                             style={[
                                 styles.actionDescription,

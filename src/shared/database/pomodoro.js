@@ -130,6 +130,33 @@ export const getFocusStatsGlobalByDate = async (date = getTodayDate()) => {
 
 export const getTodayFocusStatsGlobal = async () => getFocusStatsGlobalByDate(getTodayDate());
 
+/**
+ * 获取某日每个行动的实际投入分钟数（横滑 scrub + focus timer 合计）
+ * @param {string} date - 'YYYY-MM-DD'
+ * @returns {Object<string, number>} { planId: totalMinutes }
+ */
+export const getFocusMinutesByPlanForDate = async (date = getTodayDate()) => {
+    try {
+        const rows = await db.getAllAsync(
+            `SELECT plan_id, COALESCE(SUM(duration), 0) as totalSeconds
+             FROM focus_sessions
+             WHERE date = ? AND plan_id IS NOT NULL
+             GROUP BY plan_id`,
+            date,
+        );
+        const map = {};
+        for (const row of rows) {
+            if (row.plan_id) {
+                map[row.plan_id] = Math.round((row.totalSeconds || 0) / 60);
+            }
+        }
+        return map;
+    } catch (e) {
+        console.error("getFocusMinutesByPlanForDate failed:", e);
+        return {};
+    }
+};
+
 
 
 

@@ -153,6 +153,27 @@ export const hardDeletePlanTree = async (db, rootId) => {
     (placeholders) => `UPDATE board_item_items SET board_group_id = NULL WHERE board_group_id IN (${placeholders})`,
     stageBoardGroupIds,
   );
+  // 清理 action_moment 指向的 thought（防止 link 删后 thought 变孤儿）
+  const actionMomentThoughtRows = await getRowsForIds(
+    db,
+    (placeholders) =>
+      `SELECT DISTINCT l.target_id
+       FROM links l
+       WHERE l.source_id IN (${placeholders})
+         AND l.source_type = 'habit'
+         AND l.link_origin = 'action_moment'
+         AND l.target_type = 'thought'`,
+    planIds,
+  );
+  const momentThoughtIds = actionMomentThoughtRows
+    .map((r) => r.target_id)
+    .filter(Boolean);
+  for (const tid of momentThoughtIds) {
+    // hardDeleteThoughtTree 清理 thought + thought_logs + moment_meta + mention links
+    const { hardDeleteThoughtTree } = require("../lifecycleCleanup");
+    await hardDeleteThoughtTree(db, tid);
+  }
+
   await deleteLinksForEntityIds(db, linkIds);
   await runForIds(
     db,

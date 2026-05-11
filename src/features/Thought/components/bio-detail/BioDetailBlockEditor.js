@@ -52,6 +52,7 @@ export default function BioDetailBlockEditor({
         onRequestDeleteImage={onRequestDeleteImage}
         placeholder={placeholder}
         autoFocus={isEditMode && !readOnly}
+        editable={isEditMode}
         onFocus={markEditing}
         readOnly={readOnly}
       />

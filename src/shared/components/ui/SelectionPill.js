@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, Text, View } from "react-native";
 
+import { isAndroid } from "@shared/platform/platformCapabilities";
 import { PILL, getFlatPillChrome } from "@shared/theme";
 
 import Bounceable from "./Bounceable";
@@ -201,7 +202,10 @@ export const SelectionPillSurface = React.memo(function SelectionPillSurface({
 
   const renderSurface = () => {
     const targetSurface = renderStaticSurface(chrome);
-    if (visualState === "spotlight" || !shouldRenderSelectionTransition) {
+    // Android: overflow:hidden + borderRadius 无法正确裁剪 Animated.View 子组件，
+    // 导致 opacity 过渡期间 overlay 矩形边界穿透圆角（方形闪烁）。
+    // 跳过 crossfade overlay，Bounceable 缩放回弹仍提供触觉反馈。
+    if (isAndroid || visualState === "spotlight" || !shouldRenderSelectionTransition) {
       return targetSurface;
     }
 

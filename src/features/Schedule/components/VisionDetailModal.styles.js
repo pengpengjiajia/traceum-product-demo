@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { SHADOW } from "@shared/theme";
+import { SHADOW, S } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -28,18 +28,14 @@ export default function getVisionDetailStyles(ac) {
       backgroundColor: ac.cardBg,
       borderRadius: 20,
       marginBottom: 0,
-      shadowColor: ac.shadow,
-      shadowOffset: SHADOW.light.shadowOffset,
-      shadowOpacity: SHADOW.light.shadowOpacity,
-      shadowRadius: SHADOW.light.shadowRadius,
+      ...S(ac.shadow, 0, 0, 8, 0.06),
       elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,
     },
     divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: ac.cardBorder,
-      marginVertical: SCHEDULE_DETAIL_CARD_SPACING.dividerY,
+      height: 0,
+      marginVertical: 8,
     },
     inCardSectionHeader: {
       flexDirection: "row",
@@ -92,25 +88,56 @@ export default function getVisionDetailStyles(ac) {
     },
     goalNoteChevron: { marginLeft: SCHEDULE_DETAIL_CARD_SPACING.rowChevronGap },
 
-    primaryStagePanel: {
-      marginTop: 0,
-      paddingBottom: 0,
+    stageSection: {
+      marginBottom: 0,
+    },
+    stageSectionHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
+      paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
+    },
+    stageTitleTouchable: {
+      flexDirection: "row",
+      alignItems: "center",
+      flex: 1,
+      marginLeft: 8,
+    },
+    stageTitleText: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text1,
+      flex: 1,
+      textAlign: "right",
+    },
+    stageTitleInline: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text1,
+      flex: 1,
+      textAlign: "right",
+      marginLeft: 8,
+      padding: 0,
+    },
+    stageFooterRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginTop: 4,
+    },
+    stageDateInline: {
+      ...SCHEDULE_DETAIL_TEXT.caption,
+      color: ac.text3,
     },
     primaryStageNameRow: {
       flexDirection: "row",
       alignItems: "center",
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
       paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     primaryStageDateRow: {
       flexDirection: "row",
       alignItems: "center",
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.rowMinHeight,
       paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     primaryStageFieldLabel: {
       ...SCHEDULE_DETAIL_TEXT.body,
@@ -136,8 +163,6 @@ export default function getVisionDetailStyles(ac) {
     stagePeriodPanel: {
       paddingLeft: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
       paddingBottom: 2,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     stagePeriodRow: {
       flexDirection: "row",
@@ -203,6 +228,13 @@ export default function getVisionDetailStyles(ac) {
       color: ac.text2,
       marginRight: 2,
     },
+    stageAdvanceAction: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      paddingVertical: 8,
+      marginTop: 4,
+    },
     stageHistoryBlock: {
       marginTop: 12,
       borderTopWidth: StyleSheet.hairlineWidth,
@@ -227,8 +259,6 @@ export default function getVisionDetailStyles(ac) {
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight,
       flexDirection: "row",
       alignItems: "center",
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     stageHistoryTextWrap: {
       flex: 1,
@@ -247,6 +277,21 @@ export default function getVisionDetailStyles(ac) {
       ...SCHEDULE_DETAIL_TEXT.caption,
       color: ac.text3,
     },
+    stageHistoryProjectList: {
+      paddingLeft: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
+      paddingBottom: 4,
+    },
+    stageHistoryProjectRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight - 4,
+      paddingVertical: 4,
+    },
+    stageHistoryProjectTitle: {
+      ...SCHEDULE_DETAIL_TEXT.body,
+      color: ac.text2,
+      flex: 1,
+    },
 
     projectRow: {
       flexDirection: "row",
@@ -254,8 +299,6 @@ export default function getVisionDetailStyles(ac) {
       minHeight: SCHEDULE_DETAIL_CARD_SPACING.listItemMinHeight,
       paddingVertical: SCHEDULE_DETAIL_CARD_SPACING.rowPaddingY,
       paddingLeft: SCHEDULE_DETAIL_CARD_SPACING.rowLabelWidth,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: ac.cardBorder,
     },
     projectIconWrap: {
       width: SCHEDULE_DETAIL_CARD_SPACING.rowIconSlot,

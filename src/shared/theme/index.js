@@ -11,6 +11,7 @@ export {
   HOME_TEXT,
   SPACE,
   RADIUS,
+  S,
   SHADOW,
   GLASS,
   TOOLBAR_ICON,

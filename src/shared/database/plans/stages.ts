@@ -355,6 +355,21 @@ export const ensureSingleStageForGoal = async (
       await markOnlyStageAsActive(executor, goalId, primaryStage);
       await assignLooseGoalProjectsToStage(executor, goalId, primaryStage.id);
 
+      // Backfill: legacy stages may lack start_date
+      if (!primaryStage.start_date) {
+        const backfillDate =
+          fallbackStartDate ||
+          (primaryStage.created_at
+            ? new Date(primaryStage.created_at).toISOString().slice(0, 10)
+            : getTodayDate());
+        await executor.runAsync(
+          "UPDATE stages SET start_date = ? WHERE id = ? AND start_date IS NULL",
+          backfillDate,
+          primaryStage.id,
+        );
+        primaryStage = { ...primaryStage, start_date: backfillDate };
+      }
+
       return { ...primaryStage, status: "active" };
     });
   } catch (e) {

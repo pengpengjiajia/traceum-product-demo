@@ -22,7 +22,9 @@ const requireAnyInSource = (source, snippets, label) => {
 };
 
 const thoughtsScreenSource = readSource("src/features/Thought/screens/ThoughtsScreen.js");
-const thoughtsMasonrySource = readSource("src/features/Thought/components/ThoughtsMasonry.js");
+const thoughtsContentSource = readSource(
+  "src/features/Thought/components/ThoughtsScreenContent.js",
+);
 const actionsSource = readSource("src/features/Thought/hooks/useThoughtsScreenActions.js");
 const sharedMoveSource = readSource("src/shared/hooks/useSelectionMoveTarget.js");
 const categoriesSource = readSource("src/features/Thought/hooks/useThoughtCategories.js");
@@ -54,10 +56,18 @@ const sharedComponentSkillSource = readSource(".agents/skills/eng-shared-compone
   "canCreatePile={canCreatePileFromSelection}",
   "const PILE_HEADER_DEFER_MS = 340;",
   "const PILE_ENTRY_CONSUME_MS = 900;",
+  "const PILE_EXIT_DURATION_MS = 280;",
+  "usePreventRemove(shouldPreventPileRemove",
+  "const [isPileRemoveAllowed, setIsPileRemoveAllowed] = useState(false);",
+  "const pendingPileExitActionRef = useRef(null);",
+  "const isPileClosingRef = useRef(false);",
+  "if (isPileClosingRef.current) return;",
   "navigation.push(\"ThoughtPile\", { pile });",
   "targetId != null ? { targetId } : { forceNoTarget: true }",
-  "isInsidePile && !!pileEntryPosition && options.entryIndex != null;",
-  "const animIndex = shouldAnimatePileEntry ? options.entryIndex : undefined;",
+  "const activePileTransitionPosition = isPileClosing",
+  "isValidPileTransitionPosition(activePileTransitionPosition)",
+  "const animIndex = shouldAnimatePileTransition ? options.entryIndex : undefined;",
+  "pileTransitionDirection={isPileClosing ? \"exit\" : \"enter\"}",
   "onMove={handleMoveSelected}",
 ].forEach((snippet) =>
   requireInSource(
@@ -76,14 +86,46 @@ requireNotInSource(
 );
 
 [
-  "const entry = { item, index };",
+  "PanResponder",
+  "BackHandler.addEventListener(\"hardwareBackPress\"",
+  "edgeBackPanHandlers",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    thoughtsScreenSource,
+    snippet,
+    `Thought pile exit must use navigation-level usePreventRemove instead of page-level gesture interception: ${snippet}`,
+  ),
+);
+
+[
+  'import { FlashList } from "@shopify/flash-list";',
+  "masonry",
+  "numColumns={2}",
+  "optimizeItemArrangement={false}",
   "renderThoughtOrPile(item, { entryIndex: index })",
+  "masonryCellLeft",
+  "masonryCellRight",
 ].forEach((snippet) =>
   requireInSource(
     failures,
-    thoughtsMasonrySource,
+    thoughtsContentSource,
     snippet,
-    `Thought Masonry entry index contract missing snippet: ${snippet}`,
+    `Thought virtualized Masonry entry index contract missing snippet: ${snippet}`,
+  ),
+);
+
+[
+  "ScrollView",
+  "ThoughtsMasonry",
+  "estimatedItemSize",
+  "MasonryFlashList",
+].forEach((snippet) =>
+  requireNotInSource(
+    failures,
+    thoughtsContentSource,
+    snippet,
+    `Thought home list must stay on FlashList v2 masonry without old full-render paths: ${snippet}`,
   ),
 );
 
@@ -113,7 +155,7 @@ if (!normalPileOpenMatch) {
 }
 
 const moveTargetOpenMatch = thoughtsScreenSource.match(
-  /const handleOpenPileAsMoveTarget = useCallback\([\s\S]*?\n  \);\n\n  const handleThoughtsGoBack/,
+  /const handleOpenPileAsMoveTarget = useCallback\([\s\S]*?\n  \);\n\n  const persistMoveDraftBeforeLeavingPile/,
 );
 if (!moveTargetOpenMatch) {
   failures.push("Thought move target pile opener must remain isolated from normal pile open animation");
@@ -220,7 +262,10 @@ requireNotInSource(
   "const ENTRY_MEASURE_RETRY_LIMIT = 6;",
   "const isValidPilePosition = (position) =>",
   "const entryKey = shouldAnimate",
-  "enterAnim.setValue(shouldAnimate ? 0 : 1);",
+  "const transitionStartValue = shouldAnimate ? (isPileExit ? 1 : 0) : 1;",
+  "enterAnim.setValue(transitionStartValue);",
+  "pileTransitionDirection = \"enter\"",
+  "isPileExit ? 0 : 1",
   "const measureEntryTarget = useCallback(() => {",
   "const openPileFromMeasuredCard = useCallback(",
   "const getItemSelectionKind = (item) => (item?.type === \"pile\" ? \"pile\" : \"content\");",
@@ -243,6 +288,7 @@ requireNotInSource(
 [
   "if (route.params?.pilePosition) {",
   "animation: 'none'",
+  "gestureEnabled: false",
   "animation: 'default'",
 ].forEach((snippet) =>
   requireInSource(
@@ -315,7 +361,8 @@ requireAnyInSource(
   "任意层级正常浏览打开想法堆都必须",
   "源想法堆测量首帧失败或宽高为 0 时必须短帧重试",
   "目标测量失败或宽高为 0 时必须短帧重试",
-  "Masonry 必须传原始数组 `entryIndex`",
+  "FlashList masonry 必须传原始数组 `entryIndex`",
+  "`optimizeItemArrangement={false}`",
   "移动目标不复用展开动画",
   "移动目标高亮必须是白色 selected",
   "MoveThoughtModal` / “移动到...”底部弹窗不得恢复",

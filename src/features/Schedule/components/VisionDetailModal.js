@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef } from "react";
 import { View, Text, TextInput } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import InlineCreateAction from "@shared/components/ui/InlineCreateAction";
@@ -8,7 +8,7 @@ import SectionHeaderRow from "@shared/components/ui/SectionHeaderRow";
 import { Ionicons } from "@expo/vector-icons";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import ColorLabelPicker from "@shared/components/domain/ColorLabelPicker";
-import CustomCalendarModal from "@shared/components/ui/CustomCalendarModal";
+
 import { useLanguage } from "@shared/i18n";
 import {
   formatProjectCount,
@@ -19,12 +19,26 @@ import useVisionDetail from "../hooks/useVisionDetail";
 import getVisionDetailStyles from "./VisionDetailModal.styles";
 import ScheduleDetailContextBadge from "./ScheduleDetailContextBadge";
 import ScheduleCenteredDetailCard from "./ScheduleCenteredDetailCard";
-import SchedulePlanPeriodSection, {
-  getPlanPeriodText,
-  normalizePlanPeriodDate,
-} from "./SchedulePlanPeriodSection";
+import { getPlanPeriodText } from "./SchedulePlanPeriodSection";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import ScheduleHorizontalDetailModal from "./ScheduleHorizontalDetailModal";
+
+/** Safely format stage start_date to YYYY.MM.DD — handles both YYYY-MM-DD strings and raw timestamps */
+const formatStageDate = (raw) => {
+  if (!raw) return null;
+  const s = String(raw);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.replace(/-/g, ".");
+  // raw timestamp (ms or s)
+  const n = Number(s);
+  if (!isNaN(n) && n > 0) {
+    const d = new Date(n > 1e12 ? n : n * 1000);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}.${mm}.${dd}`;
+  }
+  return null;
+};
 
 const normalizePreviewText = (value) => {
   if (typeof value !== "string") {
@@ -70,24 +84,12 @@ const VisionDetailModal = ({
   const ac = useAdaptiveColors("schedule");
   const styles = useMemo(() => getVisionDetailStyles(ac), [ac]);
   const closeRef = useRef(onClose);
-  const [showDateSection, setShowDateSection] = useState(false);
-  const [showStageDateSection, setShowStageDateSection] = useState(false);
-  const [isEditingStartDate, setIsEditingStartDate] = useState(false);
-  const [isEditingEndDate, setIsEditingEndDate] = useState(false);
-  const [isEditingStageStartDate, setIsEditingStageStartDate] = useState(false);
-  const [isEditingStageEndDate, setIsEditingStageEndDate] = useState(false);
+
   const closeWithTransition = useCallback((afterClose) => {
     closeRef.current?.(afterClose);
   }, []);
 
-  useEffect(() => {
-    if (visible && goal) {
-      setShowDateSection(false);
-      setShowStageDateSection(false);
-      setIsEditingStageStartDate(false);
-      setIsEditingStageEndDate(false);
-    }
-  }, [goal, visible]);
+
 
   const {
     title,
@@ -101,8 +103,7 @@ const VisionDetailModal = ({
     setShowColorPicker,
     localColorType,
     setLocalColorType,
-    localStartDate,
-    localEndDate,
+
     stageTitle,
     setStageTitle,
     isEditingStageTitle,
@@ -113,11 +114,8 @@ const VisionDetailModal = ({
     handleAddProject,
     handleAdvanceStage,
     handleDeleteProject,
-    handleSaveGoalStartDate,
-    handleSaveGoalEndDate,
+
     handleSavePrimaryStageTitle,
-    handleSavePrimaryStageStartDate,
-    handleSavePrimaryStageEndDate,
     handleSaveTitle,
     handleMoreOptions,
   } = useVisionDetail({
@@ -132,16 +130,6 @@ const VisionDetailModal = ({
   const currentColorType = localColorType || goal?.color_type || "pure";
   const goalNoteText = normalizePreviewText(goal?.content);
   const hasGoalNote = goalNoteText.length > 0;
-  const primaryStagePeriodText = getPlanPeriodText({
-    startDate: primaryStage?.start_date,
-    endDate: primaryStage?.end_date,
-    emptyText: t("planning.detail.setStagePeriod", "设定阶段周期"),
-    openEndedText: t("planning.detail.longTerm", "长期"),
-    startFallbackText: t("planning.detail.startDate", "开始日期"),
-  });
-  const hasPrimaryStagePeriod =
-    normalizePlanPeriodDate(primaryStage?.start_date).length > 0 ||
-    normalizePlanPeriodDate(primaryStage?.end_date).length > 0;
   if (!visible || !goal) return null;
 
   const renderProjectRow = (proj, isLast) => (
@@ -163,30 +151,71 @@ const VisionDetailModal = ({
     </Bounceable>
   );
 
-  const renderStageHistoryRow = (stage, isLast) => (
-    <View
-      key={stage.id}
-      style={[styles.stageHistoryRow, isLast && { borderBottomWidth: 0 }]}
-    >
-      <View style={styles.stageHistoryTextWrap}>
-        <Text style={styles.stageHistoryTitle} numberOfLines={1}>
-          {stage.title || t("planning.detail.historicalStage", "历史阶段")}
-        </Text>
-        <Text style={styles.stageHistoryMeta} numberOfLines={1}>
-          {getPlanPeriodText({
-            startDate: stage.start_date,
-            endDate: stage.end_date,
-            emptyText: t("planning.detail.unsetDate", "未设日期"),
-            openEndedText: t("planning.detail.longTerm", "长期"),
-            startFallbackText: t("planning.detail.startDate", "开始日期"),
-          })}
-        </Text>
+  const [expandedStages, setExpandedStages] = React.useState(new Set());
+  const toggleStageExpand = useCallback((stageId) => {
+    setExpandedStages((prev) => {
+      const next = new Set(prev);
+      if (next.has(stageId)) next.delete(stageId);
+      else next.add(stageId);
+      return next;
+    });
+  }, []);
+
+  const renderStageHistoryRow = (stage, isLast) => {
+    const isExpanded = expandedStages.has(stage.id);
+    return (
+      <View key={stage.id}>
+        <Bounceable
+          contentStyle={[styles.stageHistoryRow, isLast && !isExpanded && { marginBottom: 0 }]}
+          onPress={() => toggleStageExpand(stage.id)}
+        >
+          <View style={styles.stageHistoryTextWrap}>
+            <Text style={styles.stageHistoryTitle} numberOfLines={1}>
+              {stage.title || t("planning.detail.historicalStage", "历史阶段")}
+            </Text>
+            <Text style={styles.stageHistoryMeta} numberOfLines={1}>
+              {getPlanPeriodText({
+                startDate: stage.start_date,
+                endDate: stage.end_date,
+                emptyText: t("planning.detail.unsetDate", "未设日期"),
+                openEndedText: t("planning.detail.longTerm", "长期"),
+                startFallbackText: t("planning.detail.startDate", "开始日期"),
+              })}
+            </Text>
+          </View>
+          <Text style={styles.stageHistoryCount}>
+            {stage.projectCount > 0
+              ? formatProjectCount(t, stage.projectCount)
+              : null}
+          </Text>
+          <Ionicons
+            name={isExpanded ? "chevron-up" : "chevron-down"}
+            size={14}
+            color={ac.text3}
+            style={{ marginLeft: 4 }}
+          />
+        </Bounceable>
+        {isExpanded && stage.projects.length > 0 ? (
+          <View style={styles.stageHistoryProjectList}>
+            {stage.projects.map((p, i) => (
+              <Bounceable
+                key={p.id}
+                contentStyle={styles.stageHistoryProjectRow}
+                onPress={() => handleProjectPress(p)}
+              >
+                <View style={styles.projectIconWrap}>
+                  <Ionicons name="folder-outline" size={15} color={ac.text3} />
+                </View>
+                <Text style={styles.stageHistoryProjectTitle} numberOfLines={1}>
+                  {p.title}
+                </Text>
+              </Bounceable>
+            ))}
+          </View>
+        ) : null}
       </View>
-      <Text style={styles.stageHistoryCount}>
-        {formatProjectCount(t, stage.projectCount || 0)}
-      </Text>
-    </View>
-  );
+    );
+  };
 
   return (
     <>
@@ -226,17 +255,6 @@ const VisionDetailModal = ({
                   </Bounceable>
                 )}
 
-                <SchedulePlanPeriodSection
-                  ac={ac}
-                  startDate={localStartDate}
-                  endDate={localEndDate}
-                  expanded={showDateSection}
-                  onToggle={() => setShowDateSection((value) => !value)}
-                  onPressStart={() => setIsEditingStartDate(true)}
-                  onPressEnd={() => setIsEditingEndDate(true)}
-                  withBottomBorder={false}
-                />
-
                 <View style={styles.divider} />
 
                 <Bounceable
@@ -272,171 +290,57 @@ const VisionDetailModal = ({
                 <View style={styles.divider} />
 
                 {/* ── 阶段 ── */}
-                <SectionHeaderRow
-                  icon="layers-outline"
-                  iconSize={18}
-                  iconColor={ac.text2}
-                  iconStyle={styles.sectionHeaderIcon}
-                  title={t("planning.detail.stage", "阶段")}
-                  titleStyle={styles.sectionLabel}
-                  style={styles.inCardSectionHeader}
-                  right={
-                    primaryStage ? (
-                      <Bounceable
-                        onPress={handleAdvanceStage}
-                        contentStyle={[
-                          styles.stageAdvanceHeaderAction,
-                          isAdvancingStage && styles.stageAdvanceHeaderActionDisabled,
-                        ]}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                        disabled={isAdvancingStage}
-                      >
-                        <Text style={styles.stageAdvanceHeaderText}>
-                          {t("planning.detail.nextStage", "下一阶段")}
-                        </Text>
+                  {primaryStage ? (
+                    <View style={styles.stageSection}>
+                      <View style={styles.stageSectionHeader}>
                         <Ionicons
-                          name="chevron-forward"
-                          size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
-                          color={ac.text3}
+                          name="layers-outline"
+                          size={18}
+                          color={ac.text2}
+                          style={styles.sectionHeaderIcon}
                         />
-                      </Bounceable>
-                    ) : null
-                  }
-                />
-
-                {primaryStage ? (
-                  <View style={styles.primaryStagePanel}>
-                    {isEditingStageTitle ? (
-                      <View style={styles.primaryStageNameRow}>
-                        <Text style={styles.primaryStageFieldLabel}>
-                          {t("planning.detail.name", "名称")}
+                        <Text style={styles.sectionLabel}>
+                          {t("planning.detail.stage", "阶段")}
                         </Text>
-                        <TextInput
-                          style={styles.stageNameInput}
-                          value={stageTitle}
-                          onChangeText={setStageTitle}
-                          autoFocus
-                          onBlur={handleSavePrimaryStageTitle}
-                          onSubmitEditing={handleSavePrimaryStageTitle}
-                          returnKeyType="done"
-                          placeholder={t("planning.detail.stageName", "阶段名称")}
-                          placeholderTextColor={ac.text3}
-                        />
-                      </View>
-                    ) : (
-                      <Bounceable
-                        onPress={() => setIsEditingStageTitle(true)}
-                        contentStyle={styles.primaryStageNameRow}
-                      >
-                        <Text style={styles.primaryStageFieldLabel}>
-                          {t("planning.detail.name", "名称")}
-                        </Text>
-                        <Text style={styles.primaryStageFieldValue} numberOfLines={1}>
-                          {stageTitle ||
-                            primaryStage.title ||
-                            t("planning.detail.defaultStage", "默认阶段")}
-                        </Text>
-                        <Ionicons
-                          name="create-outline"
-                          size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
-                          color={ac.text3}
-                          style={styles.primaryStageFieldIcon}
-                        />
-                      </Bounceable>
-                    )}
 
-                    <Bounceable
-                      onPress={() => setShowStageDateSection((value) => !value)}
-                      contentStyle={styles.primaryStageDateRow}
-                    >
-                      <Text style={styles.primaryStageFieldLabel}>
-                        {t("planning.detail.date", "日期")}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.primaryStageFieldValue,
-                          { color: hasPrimaryStagePeriod ? ac.text1 : ac.text3 },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {primaryStagePeriodText}
-                      </Text>
-                      <Ionicons
-                        name={showStageDateSection ? "chevron-up" : "chevron-down"}
-                        size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
-                        color={showStageDateSection ? ac.text1 : ac.text3}
-                        style={styles.primaryStageFieldIcon}
-                      />
-                    </Bounceable>
-
-                    {showStageDateSection ? (
-                      <View style={styles.stagePeriodPanel}>
-                        <Bounceable
-                          onPress={() => setIsEditingStageStartDate(true)}
-                          contentStyle={styles.stagePeriodRow}
-                        >
-                          <Text style={styles.stagePeriodLabel}>
-                            {t("planning.detail.startDate", "开始日期")}
-                          </Text>
-                          <Text style={styles.stagePeriodValue}>
-                            {primaryStage?.start_date
-                              ? getPlanPeriodText({
-                                  startDate: primaryStage.start_date,
-                                  endDate: primaryStage.start_date,
-                                  emptyText: t("planning.detail.startDate", "开始日期"),
-                                  startFallbackText: t("planning.detail.startDate", "开始日期"),
-                                })
-                              : t("planning.detail.startDate", "开始日期")}
-                          </Text>
-                        </Bounceable>
-                        <Bounceable
-                          onPress={() => setIsEditingStageEndDate(true)}
-                          contentStyle={styles.stagePeriodRow}
-                        >
-                          <Text style={styles.stagePeriodLabel}>
-                            {t("planning.detail.endDate", "截止日期")}
-                          </Text>
-                          <Text style={styles.stagePeriodValue}>
-                            {primaryStage?.end_date
-                              ? getPlanPeriodText({
-                                  startDate: primaryStage.end_date,
-                                  endDate: primaryStage.end_date,
-                                  emptyText: t("planning.detail.longTerm", "长期"),
-                                  openEndedText: t("planning.detail.longTerm", "长期"),
-                                  startFallbackText: t("planning.detail.startDate", "开始日期"),
-                                })
-                              : t("planning.detail.longTerm", "长期")}
-                          </Text>
-                        </Bounceable>
-                      </View>
-                    ) : null}
-
-                    <View style={styles.primaryStageProjectHeader}>
-                      <Text style={styles.primaryStageProjectTitle}>
-                        {t("planning.detail.projects", "项目")}
-                      </Text>
-                      <View style={styles.primaryStageProjectActions}>
-                        <Text style={styles.primaryStageProjectCount} numberOfLines={1}>
-                          {formatProjectCount(t, primaryProjects.length)}
-                        </Text>
-                        <InlineIconButton
-                          onPress={handleAddProject}
-                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                          icon="add"
-                          size={24}
-                          iconSize={20}
-                          color={ac.text3}
-                        />
-                      </View>
-                    </View>
-
-                    {primaryProjects.length > 0 ? (
-                      <View style={styles.primaryProjectList}>
-                        {primaryProjects.map((p, i) =>
-                          renderProjectRow(p, i === primaryProjects.length - 1),
+                        {isEditingStageTitle ? (
+                          <TextInput
+                            style={styles.stageTitleInline}
+                            value={stageTitle}
+                            onChangeText={setStageTitle}
+                            autoFocus
+                            onBlur={handleSavePrimaryStageTitle}
+                            onSubmitEditing={handleSavePrimaryStageTitle}
+                            returnKeyType="done"
+                            placeholder={t("planning.detail.stageName", "阶段名称")}
+                            placeholderTextColor={ac.text3}
+                          />
+                        ) : (
+                          <View style={{ flex: 1 }}>
+                          <Bounceable
+                            onPress={() => setIsEditingStageTitle(true)}
+                            contentStyle={styles.stageTitleTouchable}
+                          >
+                            <Text style={styles.stageTitleText} numberOfLines={1}>
+                              {stageTitle ||
+                                primaryStage.title ||
+                                t("planning.detail.defaultStage", "默认阶段")}
+                            </Text>
+                          </Bounceable>
+                          </View>
                         )}
                       </View>
-                    ) : (
+
+
+
+                      {primaryProjects.length > 0 ? (
+                        <View style={styles.primaryProjectList}>
+                          {primaryProjects.map((p, i) =>
+                            renderProjectRow(p, i === primaryProjects.length - 1),
+                          )}
+                        </View>
+                      ) : null}
+
                       <InlineCreateAction
                         onPress={handleAddProject}
                         label={t("planning.detail.addProject", "添加项目")}
@@ -445,10 +349,45 @@ const VisionDetailModal = ({
                         style={styles.primaryProjectCreateRow}
                         textStyle={styles.primaryProjectCreateText}
                       />
-                    )}
 
-                  </View>
-                ) : null}
+                      <View style={styles.stageFooterRow}>
+                        {primaryStage.start_date ? (
+                          <Text style={styles.stageDateInline}>
+                            {formatStageDate(primaryStage.start_date)}
+                            {" "}{t("planning.detail.stageSince", "起")}
+                          </Text>
+                        ) : <View />}
+                        <Bounceable
+                          onPress={handleAdvanceStage}
+                          contentStyle={[
+                            styles.stageAdvanceAction,
+                            isAdvancingStage && styles.stageAdvanceHeaderActionDisabled,
+                          ]}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                          disabled={isAdvancingStage}
+                        >
+                          <Text style={styles.stageAdvanceHeaderText}>
+                            {t("planning.detail.nextStage", "下一阶段")}
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={SCHEDULE_DETAIL_CARD_SPACING.rowChevronSize}
+                            color={ac.text3}
+                          />
+                        </Bounceable>
+                      </View>
+                    </View>
+                  ) : (
+                    <SectionHeaderRow
+                      icon="layers-outline"
+                      iconSize={18}
+                      iconColor={ac.text2}
+                      iconStyle={styles.sectionHeaderIcon}
+                      title={t("planning.detail.stage", "阶段")}
+                      titleStyle={styles.sectionLabel}
+                      style={styles.inCardSectionHeader}
+                    />
+                  )}
 
                 {historicalStages.length > 0 ? (
                   <View style={styles.stageHistoryBlock}>
@@ -504,34 +443,8 @@ const VisionDetailModal = ({
                   onUpdate && onUpdate();
                 }}
               />
-              <CustomCalendarModal
-                visible={isEditingStartDate}
-                onClose={() => setIsEditingStartDate(false)}
-                onDateSelect={handleSaveGoalStartDate}
-                selectedDate={normalizePlanPeriodDate(localStartDate)}
-                title={t("planning.detail.selectStartDate", "选择开始日期")}
-              />
-              <CustomCalendarModal
-                visible={isEditingEndDate}
-                onClose={() => setIsEditingEndDate(false)}
-                onDateSelect={handleSaveGoalEndDate}
-                selectedDate={normalizePlanPeriodDate(localEndDate)}
-                title={t("planning.detail.selectEndDate", "选择结束日期")}
-              />
-              <CustomCalendarModal
-                visible={isEditingStageStartDate}
-                onClose={() => setIsEditingStageStartDate(false)}
-                onDateSelect={handleSavePrimaryStageStartDate}
-                selectedDate={normalizePlanPeriodDate(primaryStage?.start_date)}
-                title={t("planning.detail.selectStageStartDate", "选择阶段开始日期")}
-              />
-              <CustomCalendarModal
-                visible={isEditingStageEndDate}
-                onClose={() => setIsEditingStageEndDate(false)}
-                onDateSelect={handleSavePrimaryStageEndDate}
-                selectedDate={normalizePlanPeriodDate(primaryStage?.end_date)}
-                title={t("planning.detail.selectStageEndDate", "选择阶段截止日期")}
-              />
+
+
             </View>
           );
         }}

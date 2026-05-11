@@ -129,10 +129,8 @@ const styles = StyleSheet.create({
         position: 'absolute', width: NOTE_W, minHeight: NOTE_H,
         borderRadius: 20, padding: 14,
         shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.04, shadowRadius: 8,
     },
     noteUp: {
-        shadowOpacity: 0.12, shadowRadius: 16,
         shadowOffset: { width: 0, height: 8 },
     },
     noteText: { fontSize: 15, lineHeight: 22, fontWeight: '500' },

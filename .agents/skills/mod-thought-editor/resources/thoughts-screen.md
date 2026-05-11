@@ -10,34 +10,31 @@
 
   <全局壁纸背景层>                                            ← 使用 WallpaperContext 全局壁纸 + useAdaptiveColors('thoughts') 派生明暗；不再维护 thoughtsWallpaperUri
 
-  <ScrollView>
-    <WarehouseHeader                                          ← 根视图 Header（复用仓库组件）
-      title="想法"  [✏编辑/✓退出]  [🔍搜索]
-    />
+  <FlashList masonry numColumns={2} optimizeItemArrangement={false}>
+    ListHeaderComponent:
+      <WarehouseHeader                                        ← 根视图 Header（复用仓库组件）
+        title="想法"  [✏编辑/✓退出]  [🔍搜索]
+      />
 
-    <DraggablePillRow                                         ← 顶层胶囊（系统标签 + 自定义分类）
-      pills={pillsData}           ← useThoughtCategories 提供
-      activeId={selectionPath[0]}  ← 一级高亮只认路径根节点；叶子由子行 selectedId 高亮
-      isEditing={isEditing}
-      onPress={handlePillPress}
-    />                                                        ← 参见 eng-shared-components
+      <DraggablePillRow                                       ← 顶层胶囊（系统标签 + 自定义分类）
+        pills={pillsData}           ← useThoughtCategories 提供
+        activeId={selectionPath[0]}  ← 一级高亮只认路径根节点；叶子由子行 selectedId 高亮
+        isEditing={isEditing}
+        onPress={handlePillPress}
+      />                                                      ← 参见 eng-shared-components
 
-    <DraggablePillRow (subPillRows × N)>                      ← N 级子胶囊行（选中后展开）
+      <DraggablePillRow (subPillRows × N)>                    ← N 级子胶囊行（选中后展开）
 
-    {viewMode === 'tree' && <ThoughtTreeView />}              ← 树状视图（可选）
+      {currentPile && pileLinkedPlans.length > 0 &&           ← 想法堆关联目标行（堆内页面专属）
+        <View row> [🎯目标][📋项目] (长按取消关联) </View>
+      }
 
-    {viewMode === 'card' && <View Masonry>}                   ← 瀑布流（默认）
-      <View col flex=1>   ← 左列 (index 偶数)
-        {leftItems}.map → <ThoughtCard 点击→BioDetail 长按→选择模式 />
-                       或 <PileCard 点击→measureInWindow→push ThoughtPile(pilePosition) />
-      </View>
-      <View col flex=1>...</View>   ← 右列 (index 奇数)
-    </View>
+    renderItem(index 原始顺序):
+      <ThoughtCard 点击→BioDetail 长按→选择模式 />
+      或 <PileCard 点击→measureInWindow→push ThoughtPile(pilePosition) />
+  </FlashList>
 
-    {currentPile && pileLinkedPlans.length > 0 &&             ← 想法堆关联目标行（堆内页面专属）
-      <View row> [🎯目标][📋项目] (长按取消关联) </View>
-    }
-  </ScrollView>
+  {viewMode === 'tree' && <ThoughtTreeView />}                ← 树状视图（可选）
 
   <ThoughtsModals />                                          ← 所有 Modal 聚合
   <PilePlanPickerModal />                                     ← 想法堆关联目标选择器
@@ -121,7 +118,7 @@
 
 | 交互 | 行为 |
 |------|------|
-| 返回 | 系统返回上一页 |
+| 返回 | 若本页由 `pilePosition` 展开进入，使用 `usePreventRemove` 先拦截 native-stack / Android 系统返回移除动作；顶部返回、Android 边缘返回、Android 返回键都先调用同一个 `startPileExit()`，把堆内卡片按入场路径反向收回源想法堆，再放行原返回 action；无 `pilePosition` 的普通进入仍直接系统返回 |
 | 点击顶部想法堆标题 | 弹出重命名输入框，确认后只更新当前想法堆 `thoughts.title/updated_at`，并同步当前 route params；禁止复用 `updateThought` 覆盖 content/date/images |
 | 移动模式下返回 | 保留当前选中项为 move draft，返回想法根首页继续选择目标叶子分类；不得退出移动模式或弹“移动到...” |
 | 白板按钮 | 进入该想法堆的白板视图 |
@@ -146,7 +143,7 @@
 
 ## 首页视觉骨架
 
-想法根首页与仓库首页、当下首页共享 `src/shared/theme/homeLayout.js` 的根首页布局合同；根 Header、胶囊行、Masonry 左右 padding / 列间距 / 卡片行距、内容底部留白、FAB 位置都必须从 `HOME_LAYOUT` 读取。想法堆内页属于二级阅读/堆内场景，可以保留自己的返回行和关联目标行，不强行套根首页 Header。
+想法根首页与仓库首页、当下首页共享 `src/shared/theme/homeLayout.js` 的根首页布局合同；根 Header、胶囊行、FlashList masonry 左右 padding / 列间距 / 卡片行距、内容底部留白、FAB 位置都必须从 `HOME_LAYOUT` 读取。想法堆内页属于二级阅读/堆内场景，可以保留自己的返回行和关联目标行，不强行套根首页 Header。
 
 ### 叶子规则
 
@@ -181,13 +178,14 @@
 | 🔴 P0 | **首页搜索视觉固定** | 想法首页全屏搜索框不显示“搜索想法”等占位字；结果固定双列 `numColumns={2}`，不得退回单列列表或临时筛选背景文案 |
 | 🔴 P0 | **搜索结果不留中间层** | 想法搜索结果必须从 `SearchOverlay` 接收 `closeSearch`，并通过 `ThoughtCard.onNavigateStart` 在 `startEditing`、`navigation.push("ThoughtPile")` 或白板导航前关闭搜索层；禁止 BioDetail / ThoughtPile 返回后露出上一次搜索页面 |
 | 🔴 P0 | **置顶图标样式** | 参见 `sys-ui-design` / `eng-shared-components` |
-| 🔴 P0 | **「返回上一级」靠 navigation.goBack** | 想法堆 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回靠系统返回。不存在「selectedBook 切换当前页内容」的逻辑，也不存在全屏白色覆盖层或展开遮罩 |
+| 🔴 P0 | **「返回上一级」仍靠 navigation.goBack** | 想法堆 / 分类入口的打开通过 `navigation.push('ThoughtPile')` 进入新 Screen，返回最终仍由 `navigation.goBack` / 原 `beforeRemove` action 完成。由 `pilePosition` 展开进入的想法堆可在 goBack 前播放反向收回动画，但不存在「selectedBook 切换当前页内容」的逻辑，也不存在全屏白色覆盖层或展开遮罩 |
 | 🟡 P1 | **页面不维护独立壁纸** | 沉思页背景统一来自 `WallpaperContext`；页面级图片壁纸 `thoughtsWallpaperUri` 已移除，禁止恢复双轨 |
-| 🟡 P1 | **想法堆打开动画** | 任意层级的正常浏览打开都必须先 `measureInWindow` 获取源想法堆布局，再直接 `navigation.push('ThoughtPile', { pile, pilePosition })` 进入新 Screen，并通过 route option 关闭系统默认转场；源堆测量失败或宽高为 0 时必须短帧重试，保证嵌套想法堆仍走同一展开动画；`pilePosition` 只允许作为首次进入想法堆页的一次性动画源，动画完成后必须在本地消费掉，禁止从 BioDetail 等子页面右滑返回想法堆页时重播散开动画；禁止全屏白色覆盖层、展开遮罩或中间复刻卡片 |
+| 🟡 P1 | **想法堆打开 / 收回动画** | 任意层级的正常浏览打开都必须先 `measureInWindow` 获取源想法堆布局，再直接 `navigation.push('ThoughtPile', { pile, pilePosition })` 进入新 Screen，并通过 route option 关闭系统默认转场与原生侧滑，避免 native 返回绕过 JS 收回动画；源堆测量失败或宽高为 0 时必须短帧重试，保证嵌套想法堆仍走同一展开动画；`pilePosition` 的入场只允许作为首次进入想法堆页的一次性动画源，动画完成后必须在本地消费掉，禁止从 BioDetail 等子页面右滑返回想法堆页时重播散开动画；但原始 `pilePosition` 必须保留为返回收回目标，返回时顶部返回、Android 系统边缘返回、Android 返回键、native-stack remove action 都必须通过 `usePreventRemove` 收敛到 `startPileExit()`，让堆内卡片沿入场路径反向收回后再放行原返回 action；禁止用页面级 PanResponder 硬抢系统边缘手势，禁止全屏白色覆盖层、展开遮罩或中间复刻卡片 |
 | 🟡 P1 | **移动目标不复用展开动画** | 在 `isMoveMode` 下点击想法堆只是选择目标容器并进入确认页，必须不测量源堆、不传 `pilePosition`、不触发堆内卡片同步滑入；正常浏览打开想法堆的动画路径不得被移动逻辑改写 |
-| 🟡 P1 | **堆内卡片同步滑入** | `ThoughtPile` 接收 `pilePosition` 后，堆内每张 `ThoughtCard` 必须在 `onLayout` 后 `measureInWindow` 获取自己的最终卡位，并从源想法堆中心同步 `translate` 到自己的目标位置；目标测量失败或宽高为 0 时必须短帧重试，不得直接置零导致个别卡片停在半路或不飞；Masonry 必须传原始数组 `entryIndex`，禁止使用 render-time 计数器；所有卡片同一时长、无 index stagger、无发牌式逐张延迟、无明显 scale/fade 牌面效果；只允许极短 opacity ramp 避免首帧闪现 |
+| 🟡 P1 | **堆内卡片同步滑入** | `ThoughtPile` 接收 `pilePosition` 后，堆内每张 `ThoughtCard` 必须在 `onLayout` 后 `measureInWindow` 获取自己的最终卡位，并从源想法堆中心同步 `translate` 到自己的目标位置；目标测量失败或宽高为 0 时必须短帧重试，不得直接置零导致个别卡片停在半路或不飞；FlashList masonry 必须传原始数组 `entryIndex`，并显式 `optimizeItemArrangement={false}`，禁止使用 render-time 计数器或让列表为了平衡列高重排原始顺序；所有卡片同一时长、无 index stagger、无发牌式逐张延迟、无明显 scale/fade 牌面效果；只允许极短 opacity ramp 避免首帧闪现 |
+| 🟡 P1 | **堆内卡片同步收回** | 由 `pilePosition` 展开进入的 `ThoughtPile` 返回时，必须复用每张卡片最终卡位到源堆中心的同一组 `translate` delta，并将动画值从 1 反向驱动到 0；期间隐藏堆内头部和悬浮操作，锁定滚动，动画结束后再 `goBack` / dispatch 原 `beforeRemove` action。无 `pilePosition` 的移动目标页或普通 push 不触发收回动画 |
 | 🟡 P1 | **想法堆页头部延后显露** | 从 `pilePosition` 打开想法堆时，`ThoughtsNavigationHeader` 的返回按钮和想法堆标题先保持布局但 `opacity: 0`，延后到卡片入场窗口结束后显示（约 320-340ms），避免新页面 mount 第一帧标题突然卡到状态栏下方；禁止用全屏遮罩解决该问题 |
 | 🟡 P1 | **添加按钮可见条件** | `!isSelectionMode && !isEditing && isLeafTabSelected`，三条件同时满足才显示 |
 | 🟡 P1 | **想法堆关联目标行** | `currentPile` 存在时显示关联目标/项目标签行（`pileLinkedPlans`），长按触发 Alert 确认后调用 `deleteLink` |
-| 🟢 P2 | **Masonry 布局** | 双列等宽，按 index 奇偶分配左右列 |
+| 🟢 P2 | **Masonry 布局** | 双列等宽，使用 FlashList masonry 虚拟化；`optimizeItemArrangement={false}` 时按原始 index 顺序顺次分配左右列，卡片区左右 padding / 列间距 / 行距读取 `HOME_LAYOUT.thoughtMasonry` |
 | 🟢 P2 | **系统标签顺序持久化** | 通过 AsyncStorage `thoughts_system_tabs_order` 持久化排序，编辑模式下可拖拽 |

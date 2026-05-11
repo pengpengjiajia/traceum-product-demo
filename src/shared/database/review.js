@@ -50,6 +50,12 @@ const buildReviewThoughtConditions = (alias, diaryCategoryIds = []) => {
        WHERE board_parent.id = ${prefix}parent_id
          AND board_parent.type = 'board'
     )`,
+    `NOT EXISTS (
+      SELECT 1 FROM links am
+       WHERE am.target_id = ${prefix}id
+         AND am.target_type = 'thought'
+         AND am.link_origin = 'action_moment'
+    )`,
   ];
 
   if (diaryCategoryIds.length) {
@@ -273,7 +279,7 @@ export const getFocusMuseumDayTraces = async (date) => {
     const endMs = endOfLocalDay(date);
     const { where, params } = buildReviewThoughtConditions("t", diaryCategoryIds);
 
-    const [entityRows, thoughtRows] = await Promise.all([
+    const [entityRows, thoughtRows, actionMomentRows] = await Promise.all([
       db.getAllAsync(
         `
           SELECT id, title, image, status, created_at, updated_at
@@ -303,6 +309,25 @@ export const getFocusMuseumDayTraces = async (date) => {
         startMs,
         endMs,
       ),
+      db.getAllAsync(
+        `
+          SELECT t.id, t.content, t.created_at,
+                 l.source_id AS action_id,
+                 p.title AS action_title,
+                 p.color_type AS action_color
+            FROM links l
+            JOIN thoughts t ON l.target_id = t.id
+            LEFT JOIN plans p ON p.id = l.source_id
+           WHERE l.source_type = 'habit'
+             AND l.target_type = 'thought'
+             AND l.link_origin = 'action_moment'
+             AND t.deleted_at IS NULL
+             AND t.date = ?
+           ORDER BY t.created_at ASC
+           LIMIT 20
+        `,
+        date,
+      ),
     ]);
 
     return {
@@ -325,10 +350,18 @@ export const getFocusMuseumDayTraces = async (date) => {
           updatedAt: row.updated_at || null,
         }))
         .filter((item) => item.title),
+      actionMoments: actionMomentRows.map((row) => ({
+        id: row.id,
+        content: row.content || "",
+        action_id: row.action_id,
+        action_title: row.action_title || null,
+        action_color: row.action_color || null,
+        createdAt: row.created_at || null,
+      })),
     };
   } catch (error) {
     console.error("getFocusMuseumDayTraces failed:", error);
-    return { date, entities: [], thoughts: [] };
+    return { date, entities: [], thoughts: [], actionMoments: [] };
   }
 };
 

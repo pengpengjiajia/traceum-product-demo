@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { COLOR, GLASS, HOME_TEXT, RADIUS, SHADOW } from "@shared/theme";
+import { COLOR, GLASS, HOME_TEXT, RADIUS, SHADOW, S } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 const CARD_RIM_COLOR = GLASS.borderColor;
@@ -30,11 +30,8 @@ const styles = StyleSheet.create({
     borderColor: CARD_RIM_COLOR,
     borderTopColor: CARD_RIM_TOP_COLOR,
     borderBottomColor: CARD_RIM_BOTTOM_COLOR,
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.045,
-    shadowRadius: 8,
-    elevation: 1,
+    ...S("#000000", 0, 0, 8, 0.045),
+    elevation: 0,
   },
   pressable: {
     zIndex: 3,
@@ -45,11 +42,8 @@ const styles = StyleSheet.create({
     borderRadius: CARD_RADIUS,
     borderCurve: "continuous",
     backgroundColor: COLOR.card,
-    shadowColor: "#000000",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: CARD_RIM_COLOR,
     borderTopColor: CARD_RIM_TOP_COLOR,

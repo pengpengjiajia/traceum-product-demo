@@ -9,6 +9,20 @@
  *   style={{ fontSize: DS.font.body, color: DS.color.textPrimary }}
  */
 
+import { isAndroid } from "@shared/platform/platformCapabilities";
+
+const opticalSize = (iosSize, androidSize = iosSize) =>
+  isAndroid ? androidSize : iosSize;
+const opticalLineHeight = (iosLineHeight, androidLineHeight = iosLineHeight) =>
+  isAndroid ? androidLineHeight : iosLineHeight;
+const opticalWeight = (iosWeight, androidWeight = iosWeight) =>
+  isAndroid ? androidWeight : iosWeight;
+
+// Android: 所有 elevation 设为 0
+// Glass组件的阴影由 react-native-shadow-2 (SVG) 负责
+// 非Glass组件（SelectionPill等）直接取消 elevation 避免脏黑边
+const E = (ios) => (isAndroid ? 0 : ios);
+
 // =============================================
 // 颜色
 // =============================================
@@ -44,19 +58,19 @@ export const FONT = {
   system: undefined,
 
   // 尺寸（7 级阶梯）
-  h1: 25, // 页面大标题
-  h2: 20, // 弹窗/区域标题
-  h3: 17, // Section 标题
+  h1: opticalSize(25, 24), // 页面大标题
+  h2: opticalSize(20, 19), // 弹窗/区域标题
+  h3: opticalSize(17, 16), // Section 标题
   body: 15, // 普通 UI 正文、行动名称
   caption: 13, // 描述、副文字
-  micro: 11, // 时间戳、badge
+  micro: opticalSize(11, 10), // 时间戳、badge
   mini: 10, // 最小文字
 
   // 字重（≤ 600）
   ultraLight: "200", // 计时器大数字
   regular: "400",
   medium: "500",
-  semibold: "600",
+  semibold: opticalWeight("600", "500"),
 };
 
 export const READING = {
@@ -69,14 +83,14 @@ export const READING = {
   },
   title: {
     fontSize: FONT.h1,
-    lineHeight: 33,
+    lineHeight: opticalLineHeight(33, 31),
     fontWeight: FONT.semibold,
     color: "#111111",
     letterSpacing: -0.3,
   },
   lead: {
     fontSize: FONT.h2,
-    lineHeight: 30,
+    lineHeight: opticalLineHeight(30, 28),
     fontWeight: FONT.semibold,
     color: "#111111",
     letterSpacing: -0.3,
@@ -84,14 +98,14 @@ export const READING = {
   body: {
     // 长文阅读正文不是普通 UI body；想法详情/模板正文必须保持阅读级尺寸。
     fontSize: FONT.h3,
-    lineHeight: 28,
+    lineHeight: opticalLineHeight(28, 26),
     fontWeight: FONT.regular,
     color: "#2C2C2E",
     letterSpacing: 0,
   },
   signature: {
     fontSize: FONT.h3,
-    lineHeight: 27,
+    lineHeight: opticalLineHeight(27, 25),
     fontWeight: FONT.medium,
     color: COLOR.textPrimary,
     letterSpacing: 0,
@@ -102,28 +116,56 @@ export const READING = {
 export const HOME_TEXT = {
   pageTitle: {
     fontSize: FONT.h1,
-    lineHeight: 31,
+    lineHeight: opticalLineHeight(31, 30),
     fontWeight: FONT.semibold,
     color: "#111111",
     letterSpacing: -0.2,
   },
   sectionTitle: {
     fontSize: FONT.h3,
-    lineHeight: 24,
+    lineHeight: opticalLineHeight(24, 22),
     fontWeight: FONT.semibold,
     color: "#111111",
     letterSpacing: -0.2,
   },
   cardTitle: {
     fontSize: FONT.h3,
-    lineHeight: 24,
+    lineHeight: opticalLineHeight(24, 22),
     fontWeight: FONT.semibold,
     color: COLOR.textPrimary,
     letterSpacing: -0.2,
   },
+  compactCardTitle: {
+    fontSize: opticalSize(15, 14),
+    lineHeight: opticalLineHeight(22, 21),
+    fontWeight: FONT.semibold,
+    color: COLOR.textPrimary,
+    letterSpacing: 0,
+  },
+  compactCardBody: {
+    fontSize: opticalSize(13, 12),
+    lineHeight: opticalLineHeight(18, 17),
+    fontWeight: FONT.medium,
+    color: COLOR.textSecondary,
+    letterSpacing: 0,
+  },
+  timeAnchor: {
+    fontSize: opticalSize(13, 12),
+    lineHeight: opticalLineHeight(17, 16),
+    fontWeight: FONT.medium,
+    color: COLOR.textSecondary,
+    letterSpacing: 0.4,
+  },
+  timeAnchorDuration: {
+    fontSize: opticalSize(12, 11),
+    lineHeight: opticalLineHeight(17, 16),
+    fontWeight: FONT.medium,
+    color: COLOR.textDisabled,
+    letterSpacing: 0,
+  },
   cardBody: {
     fontSize: FONT.body,
-    lineHeight: 24,
+    lineHeight: opticalLineHeight(24, 23),
     fontWeight: FONT.medium,
     color: READING.body.color,
     letterSpacing: 0,
@@ -167,6 +209,49 @@ export const RADIUS = {
 // =============================================
 // 阴影
 // =============================================
+// Android shadow 工具：生成 boxShadow 字符串（CSS 格式，真正的 Gaussian 渐变）
+// iOS 用 legacy shadow props（原生高质量），Android 用 boxShadow（CSS 标准渐变）
+
+/**
+ * S() — 跨平台阴影生成器
+ * @param {string} color - 阴影颜色 hex (#000) 或 rgb
+ * @param {number} ox - offsetX
+ * @param {number} oy - offsetY
+ * @param {number} blur - 模糊半径
+ * @param {number} opacity - 不透明度 0~1
+ * @param {number} [spread=0] - 扩散半径（仅 Android boxShadow 支持）
+ */
+export const S = (color, ox, oy, blur, opacity, spread = 0) => {
+  const hex = color.replace("#", "");
+  let r = 0, g = 0, b = 0;
+  if (hex.length === 3) {
+    r = parseInt(hex[0] + hex[0], 16);
+    g = parseInt(hex[1] + hex[1], 16);
+    b = parseInt(hex[2] + hex[2], 16);
+  } else if (hex.length === 6) {
+    r = parseInt(hex.substring(0, 2), 16);
+    g = parseInt(hex.substring(2, 4), 16);
+    b = parseInt(hex.substring(4, 6), 16);
+  }
+  if (!isAndroid) {
+    // iOS: legacy shadow props — 原生高质量 Gaussian
+    return {
+      shadowColor: color,
+      shadowOffset: { width: ox, height: oy },
+      shadowOpacity: opacity,
+      shadowRadius: blur,
+    };
+  }
+  // Android: boxShadow 做实际渲染，legacy 字段保留供程序化引用（shadowOpacity:0 禁用 legacy 渲染）
+  return {
+    boxShadow: `${ox}px ${oy}px ${blur}px ${spread}px rgba(${r},${g},${b},${opacity})`,
+    shadowColor: color,
+    shadowOffset: { width: ox, height: oy },
+    shadowOpacity: 0,
+    shadowRadius: blur,
+  };
+};
+
 export const SHADOW = {
   // L0 — 平面，无阴影
   none: {
@@ -175,33 +260,22 @@ export const SHADOW = {
   },
   // L1 — 浮卡（卡片、胶囊静止态）
   light: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: E(2),
   },
   // L2 基础本影（给三层弥散第1层复用）
   medium: {
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 5,
+    ...S("#000", 0, 0, 3, 0.06),
+    elevation: E(5),
   },
   // L2 变体 — 彩色聚光灯（胶囊选中态，运行时替换 shadowColor）
   glow: {
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 6,
+    ...S("#000", 0, 0, 10, 0.35),
+    elevation: E(6),
   },
   brand: {
-    shadowColor: "#007AFF",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 4,
+    ...S("#007AFF", 0, 0, 8, 0.25),
+    elevation: E(4),
   },
 };
 
@@ -382,7 +456,7 @@ export const PILL = {
   textWeight: FONT.medium,
   textWeightInactive: FONT.medium,
   textWeightActive: FONT.semibold,
-  inactiveFillLight: "rgba(60,60,67,0.022)",
+  inactiveFillLight: "rgba(60,60,67,0.08)",
   inactiveFillDark: "rgba(255,255,255,0.10)",
   inactiveBorderLight: "rgba(60,60,67,0.075)",
   inactiveBorderDark: "rgba(255,255,255,0.20)",
@@ -396,41 +470,33 @@ export const PILL = {
   selectedBorderDark: "rgba(255,255,255,0.18)",
   selectedBorderBottomLight: "rgba(60,60,67,0.095)",
   selectedBorderBottomDark: "rgba(255,255,255,0.10)",
-  shadowSelected: {
-    shadowColor: COLOR.textPrimary,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    elevation: 5,
-  },
+  shadowSelected: isAndroid
+    ? {
+        // Android: 单层 boxShadow（三层合成在某些布局下不跟随 borderRadius）
+        ...S("#1C1C1E", 0, 0, 8, 0.12),
+      }
+    : {
+        // iOS: 单层 legacy props（selected 路径走 shadowSelectedLayers 三层嵌套）
+        ...S(COLOR.textPrimary, 0, 0, 8, 0.12),
+        elevation: 5,
+      },
   shadowSelectedLayers: [
     {
-      shadowColor: COLOR.textPrimary,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.045,
-      shadowRadius: 24,
-      elevation: 2,
+      ...S(COLOR.textPrimary, 0, 0, 24, 0.045),
+      elevation: E(2),
     },
     {
-      shadowColor: COLOR.textPrimary,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.06,
-      shadowRadius: 13,
-      elevation: 3,
+      ...S(COLOR.textPrimary, 0, 0, 13, 0.06),
+      elevation: E(3),
     },
     {
-      shadowColor: COLOR.textPrimary,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.12,
-      shadowRadius: 8,
-      elevation: 5,
+      ...S(COLOR.textPrimary, 0, 0, 8, 0.12),
+      elevation: E(5),
     },
   ],
   shadowSpotlight: {
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    elevation: 6,
+    ...S("#000", 0, 0, 10, 0.35),
+    elevation: E(6),
   },
 };
 
@@ -458,8 +524,7 @@ export const getFlatPillChrome = ({
       textColor: isDark ? COLOR.textPrimary : COLOR.card,
       textWeight: PILL.textWeightActive,
       shadowStyle: {
-        shadowColor: tintColor,
-        ...PILL.shadowSpotlight,
+        ...S(tintColor, 0, 0, 10, 0.35),
       },
     };
   }

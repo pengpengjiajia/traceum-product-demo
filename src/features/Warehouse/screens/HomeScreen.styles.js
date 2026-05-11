@@ -3,6 +3,7 @@
  */
 
 import { StyleSheet } from "react-native";
+import { S } from "@shared/theme/designTokens";
 
 // 仓库页面颜色常量
 const COLORS = {
@@ -98,10 +99,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingVertical: 8,
     width: 160,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
+    ...S("#000", 0, 8, 16, 0.15),
     elevation: 10,
   },
   menuOption: {
@@ -159,10 +157,7 @@ const styles = StyleSheet.create({
     left: 0,
     bottom: 0,
     backgroundColor: "#FFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 2, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
+    ...S("#000", 2, 0, 10, 0.25),
     elevation: 10,
     zIndex: 100,
   },

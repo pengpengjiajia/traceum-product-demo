@@ -17,6 +17,7 @@ import {
     View, Modal, Animated, TouchableWithoutFeedback,
     StyleSheet, Dimensions,
 } from 'react-native';
+import { S } from "@shared/theme/designTokens";
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 
 const { width: SCREEN_W } = Dimensions.get('window');
@@ -123,10 +124,7 @@ const st = StyleSheet.create({
         borderRadius: 20,
         paddingHorizontal: 24,
         paddingVertical: 28,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.15,
-        shadowRadius: 24,
+        ...S("#000", 0, 8, 24, 0.15),
         elevation: 10,
     },
 });

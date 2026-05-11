@@ -9,6 +9,7 @@ import {
   Animated,
   Alert,
 } from "react-native";
+import { S } from "@shared/theme/designTokens";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
@@ -612,11 +613,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF",
     padding: 12,
     paddingBottom: 40, // Polaroid bottom space
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    elevation: 5,
+    ...S("#000", 0, 4, 5, 0.2),
+    elevation: 0,
     marginBottom: 30,
     transform: [{ rotate: "-2deg" }],
     alignSelf: "center",

@@ -28,7 +28,7 @@
 - 非今天日期上下文标题（如 `5月4日`）旁也必须显示同一个沙漏总时长胶囊；历史日期胶囊只展示该日期汇总，不能误触发把新专注保存到今天。
 - 番茄钟保存 `duration` 只累计 work 阶段秒数，`target_duration` 保存整套番茄 work 总目标（work × sets），不是当前单阶段目标。
 - 保存动作必须幂等：自动结束、暂停后点「结束」、正计时完成都只能进入同一个 `saveAndClose` 保存入口，并由 `isSavingRef` 一类的保存锁防止快速连点或自动结束竞态写入重复 `focus_sessions`。
-- 当前版本不提供“专注后想法/感悟记录”入口：专注结束只保存时长和可选行动 ensure 打卡，不弹出输入框，不写当日日记；`focus_sessions.note` 仅保留为未来扩展字段，当前 UI 必须传 `null`。
+- 专注完成后进入记录页：保存成功后 `onComplete({ savedSession, action })` 传递结果给父组件。有关联行动时走 `handleActionRecord(action)` 进入 BioDetail 行动日记（写入 `action_moment`）；无关联行动时走 `handleDiaryPress()` 进入当天普通日记。记录日期使用 `savedSession.date`。`focus_sessions.note` 仅保留为未来扩展字段。
 
 ## 保存逻辑
 
@@ -36,7 +36,9 @@
 saveFocusSession(actionId|null, durationSec, targetSec, mode, null, date?)
 → 写入 focus_sessions 表；未关联行动时 plan_id = NULL
 → actionId 存在时 onCheckIn(actionId, today, { source: 'focusTimer', ensureOnly: true }) 只补打卡
-→ onComplete() 通知父组件刷新
+→ onComplete({ savedSession: saved, action: actionToSave }) 传递完成结果
+→ resetAndClose() 关闭计时器 UI
+→ 父组件根据 action 是否存在决定导航方向
 ```
 
 ## 铁律

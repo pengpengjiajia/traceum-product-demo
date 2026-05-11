@@ -1,6 +1,5 @@
 import React, { useMemo } from "react";
 import { View } from "react-native";
-import { ActionRow } from "../TidalEnergyRow";
 import styles from "../DaseinView.styles";
 import { toMins } from "../breathing-timeline/BreathingTimeline.constants";
 import {
@@ -14,11 +13,7 @@ export default function TidalNowStripPane({
   selectedDate,
   todayStr,
   nowStr,
-  actionThoughtsMap,
-  onOpenPlanDetail,
-  onEnergyFill,
-  onScrollLock,
-  onCancelCheckIn,
+  renderAction,
 }) {
   const sortedActions = useMemo(
     () =>
@@ -59,19 +54,12 @@ export default function TidalNowStripPane({
           {sortedActions.map((action, index) => (
             <React.Fragment key={action.id}>
               {index > 0 && <View style={styles.actionDivider} />}
-              <ActionRow
-                action={action}
-                onPress={onOpenPlanDetail}
-                onEnergyFill={onEnergyFill}
-                selectedDate={selectedDate}
-                onScrollLock={onScrollLock}
-                onCancelCheckIn={onCancelCheckIn}
-                showTimeAnchor
-                isFirstTimeAnchor={index === firstTimedIndex}
-                isLastTimeAnchor={index === lastTimedIndex}
-                isCurrent={isActionCurrent(action)}
-                linkedThoughts={actionThoughtsMap?.[action.id] || []}
-              />
+              {renderAction(action, {
+                showTimeAnchor: true,
+                isFirstTimeAnchor: index === firstTimedIndex,
+                isLastTimeAnchor: index === lastTimedIndex,
+                isCurrent: isActionCurrent(action),
+              })}
             </React.Fragment>
           ))}
         </View>

@@ -220,6 +220,7 @@ const LINK_ORIGIN_WEIGHTS: Record<string, number> = {
   upgrade: 1.5,
   mention: 1.3,
   manual: 1.25,
+  action_moment: 1.2,
   auto_goal_project: 1.15,
   whiteboard: 1,
   unknown: 1,

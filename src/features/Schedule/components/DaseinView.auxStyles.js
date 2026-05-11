@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { HOME_TEXT } from "@shared/theme";
+import { HOME_TEXT , S } from "@shared/theme";
 
 export const tidalStyles = StyleSheet.create({
   timelineCol: { width: 16, alignItems: "center", alignSelf: "stretch" },
@@ -93,11 +93,8 @@ export const durationStyles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "#FFFFFF",
     marginLeft: -10,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
+    ...S("#000", 0, 0, 4, 0.3),
+    elevation: 0,
   },
   confirmBtn: {
     height: 52,

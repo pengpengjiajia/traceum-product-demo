@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useLanguage } from "@shared/i18n";
+import { getSoulAttribute } from "@shared/theme/constants";
 import FocusTrendChart from "./FocusTrendChart";
 
 const formatCurrency = (value, t) => {
@@ -149,9 +150,15 @@ const SelectedDayTraces = ({
   const actions = buildActionSummaries(selectedDay?.sessions || [], t);
   const entities = selectedDayTraces?.date === selectedDate ? selectedDayTraces.entities || [] : [];
   const thoughts = selectedDayTraces?.date === selectedDate ? selectedDayTraces.thoughts || [] : [];
-  const hasContent = actions.length > 0 || entities.length > 0 || thoughts.length > 0;
+  const actionMoments = selectedDayTraces?.date === selectedDate ? selectedDayTraces.actionMoments || [] : [];
+  const hasContent = actions.length > 0 || entities.length > 0 || thoughts.length > 0 || actionMoments.length > 0;
 
   if (!hasContent) return null;
+
+  const getPreview = (content) => {
+    if (!content) return "";
+    return content.replace(/^#{1,6}\s+/gm, "").replace(/[*_~`]/g, "").replace(/\n+/g, " ").trim().substring(0, 40);
+  };
 
   return (
     <View style={[localStyles.dayTraceRoot, { borderTopColor: lineColor }]}>
@@ -174,13 +181,42 @@ const SelectedDayTraces = ({
                   {action.title}
                 </Text>
                 <Text style={[localStyles.actionMeta, { color: colors.secondaryText }]} numberOfLines={1}>
-                  {[time, context].filter(Boolean).join(" · ")}
+                  {[time, context].filter(Boolean).join(" \u00b7 ")}
                 </Text>
               </View>
             );
           })}
         </View>
       </DayTraceSection>
+
+      {actionMoments.length > 0 ? (
+        <DayTraceSection
+          title={t("profile.focusDay.actionRecords", "行动记录")}
+          count={actionMoments.length}
+          colors={colors}
+        >
+          <View style={localStyles.actionList}>
+            {actionMoments.map((m) => {
+              const dotColor = m.action_color
+                ? getSoulAttribute(m.action_color)?.color || colors.secondaryText
+                : colors.secondaryText;
+              return (
+                <View key={m.id} style={localStyles.actionRow}>
+                  <View style={[localStyles.momentDot, { backgroundColor: dotColor }]} />
+                  <Text style={[localStyles.actionTitle, { color: colors.primaryText }]} numberOfLines={1}>
+                    {m.action_title || t("profile.focusDay.deletedAction", "已删除的行动")}
+                  </Text>
+                  {getPreview(m.content) ? (
+                    <Text style={[localStyles.actionMeta, { color: colors.secondaryText }]} numberOfLines={1}>
+                      {getPreview(m.content)}
+                    </Text>
+                  ) : null}
+                </View>
+              );
+            })}
+          </View>
+        </DayTraceSection>
+      ) : null}
 
       <DayTraceSection
         title={t("profile.focusDay.newEntities", "新实体")}
@@ -431,7 +467,7 @@ const localStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
-    elevation: 2,
+    elevation: 0,
   },
   dayTraceRoot: {
     marginTop: 14,
@@ -487,6 +523,12 @@ const localStyles = StyleSheet.create({
     lineHeight: 16,
     fontWeight: "500",
   },
+  momentDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    marginRight: 6,
+  },
   traceChipGroup: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -512,7 +554,7 @@ const localStyles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.06,
     shadowRadius: 8,
-    elevation: 2,
+    elevation: 0,
   },
   reviewMuseumHeader: {
     paddingHorizontal: 16,

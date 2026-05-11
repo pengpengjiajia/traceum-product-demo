@@ -14,6 +14,14 @@ const EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL = `
       AND board_parent.type = 'board'
   )
 `;
+const EXCLUDE_ACTION_MOMENT_THOUGHTS_SQL = `
+  AND NOT EXISTS (
+    SELECT 1 FROM links l
+    WHERE l.target_id = thoughts.id
+      AND l.target_type = 'thought'
+      AND l.link_origin = 'action_moment'
+  )
+`;
 const SEARCH_NODE_TYPE_ORDER: Record<string, number> = {
   thought: 0,
   item: 1,
@@ -157,6 +165,7 @@ export const getAllNodes = async (
         query += ` WHERE (parent_id IS NULL OR parent_id = '' OR parent_id = 'cat_thought_uncategorized') AND deleted_at IS NULL
           AND title IS NOT NULL AND TRIM(title) != '' AND title != '\u65e0\u9898' AND title != '\u672a\u5206\u7c7b' AND title != '.'
           ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
+          ${EXCLUDE_ACTION_MOMENT_THOUGHTS_SQL}
           AND NOT EXISTS (
             SELECT 1 FROM links l
             WHERE l.source_id = thoughts.id
@@ -166,13 +175,15 @@ export const getAllNodes = async (
       } else {
         query +=
           ` WHERE parent_id = ? AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
-            ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}`;
+            ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
+            ${EXCLUDE_ACTION_MOMENT_THOUGHTS_SQL}`;
         params.push(String(parentId));
       }
     } else {
       query +=
         ` WHERE deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
-          ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}`;
+          ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
+          ${EXCLUDE_ACTION_MOMENT_THOUGHTS_SQL}`;
     }
 
     const thoughts = (await db.getAllAsync(
@@ -201,6 +212,7 @@ export const searchNodes = async (query: string): Promise<SearchNodeResult[]> =>
     const sql = `
       SELECT id, title, 'thought' as type, NULL as subtype, NULL as status, NULL as start_date, NULL as end_date FROM thoughts WHERE (title LIKE ? OR content LIKE ?) AND type = 'thought' AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '无题' AND title != '未分类' AND title != '.'
       ${EXCLUDE_BOARD_PRIVATE_THOUGHTS_SQL}
+      ${EXCLUDE_ACTION_MOMENT_THOUGHTS_SQL}
       UNION
       SELECT id, title, 'item' as type, NULL as subtype, NULL as status, NULL as start_date, NULL as end_date FROM items WHERE (title LIKE ? OR subtitle LIKE ? OR biography LIKE ? OR purchase_reason LIKE ? OR expected_value LIKE ? OR custom_fields LIKE ? OR basic_properties LIKE ?) AND deleted_at IS NULL AND title IS NOT NULL AND TRIM(title) != '' AND title != '未分类' AND title != '.'
       UNION

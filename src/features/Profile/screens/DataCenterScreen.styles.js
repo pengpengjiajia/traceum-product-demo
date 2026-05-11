@@ -37,7 +37,7 @@ export function createDataCenterStyles() {
       shadowOffset: { width: 0, height: 0 },
       shadowOpacity: 0.06,
       shadowRadius: 8,
-      elevation: 2,
+      elevation: 0,
     },
   });
 }

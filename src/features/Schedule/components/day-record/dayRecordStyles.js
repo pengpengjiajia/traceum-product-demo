@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { READING } from "@shared/theme";
+import { READING , S } from "@shared/theme";
 
 export const DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT = 48;
 
@@ -13,11 +13,8 @@ const dayRecordStyles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
   },
   cardWithAccessory: {
     marginBottom: DAY_RECORD_MARKDOWN_ACCESSORY_HEIGHT,

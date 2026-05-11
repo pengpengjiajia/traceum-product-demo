@@ -22,6 +22,7 @@ import {
   Dimensions,
   Keyboard,
 } from "react-native";
+import { S } from "@shared/theme/designTokens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 
@@ -229,10 +230,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: "hidden",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: -6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
+    ...S("#000", 0, -6, 16, 0.08),
     elevation: 20,
   },
   flatCard: {

@@ -88,7 +88,6 @@ const styles = StyleSheet.create({
         backgroundColor: '#818CF8',
         borderWidth: 1.5,
         shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.15, shadowRadius: 2,
     },
 });
 

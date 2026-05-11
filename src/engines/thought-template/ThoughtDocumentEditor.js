@@ -89,6 +89,7 @@ export default function ThoughtDocumentEditor({
   ignoreTitle,
   autoFocus = false,
   readOnly = false,
+  editable = true,
   style,
 }) {
   const webviewRef = useRef(null);
@@ -212,8 +213,11 @@ export default function ThoughtDocumentEditor({
           sendCommand("setContent", { markdown: currentMarkdown });
         }
         syncInlineImageSources(nextMarkdown, true);
-        if (autoFocus) {
+        if (autoFocus && editable) {
           setTimeout(() => sendCommand("focus"), 0);
+        }
+        if (!editable && !readOnly) {
+          sendCommand("setEditable", { editable: false });
         }
         return;
       }
@@ -295,6 +299,11 @@ export default function ThoughtDocumentEditor({
         return;
       }
 
+      if (type === "requestEdit") {
+        onFocus?.();
+        return;
+      }
+
       if (type === "editorError") {
         console.warn("[ThoughtDocumentEditor] editor error:", payload.message);
       }
@@ -331,6 +340,12 @@ export default function ThoughtDocumentEditor({
     syncInlineImageSources(value || lastEditorMarkdownRef.current || "");
   }, [isLoaded, syncInlineImageSources, value]);
 
+  // Dynamic editable toggle
+  useEffect(() => {
+    if (!isLoaded || readOnly) return;
+    sendCommand("setEditable", { editable });
+  }, [editable, isLoaded, readOnly, sendCommand]);
+
   useEffect(() => {
     if (!methodsRef) return;
     methodsRef.current = {
@@ -349,6 +364,7 @@ export default function ThoughtDocumentEditor({
       },
       focus: () => sendCommand("focus"),
       blur: () => sendCommand("blur"),
+      exitMarkdownEditing: () => sendCommand("exitSourceEditingMode"),
       applyMarkdownCommand: (command, payload) => {
         if (readOnly) return;
         sendCommand(command, payload);

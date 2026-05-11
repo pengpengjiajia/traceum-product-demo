@@ -1,12 +1,11 @@
-import React from "react";
-import GlassEditBarBase from "./GlassEditBar.shared";
+import GlassEditBarBase, {
+  EDIT_BAR_BTN,
+  EDIT_BAR_DIVIDER,
+  EDIT_BAR_TEXT,
+} from "./GlassEditBar.shared";
 
-export { EDIT_BAR_BTN, EDIT_BAR_DIVIDER, EDIT_BAR_TEXT } from "./GlassEditBar.shared";
+export { EDIT_BAR_BTN, EDIT_BAR_DIVIDER, EDIT_BAR_TEXT };
 
-const GlassEditBar = React.memo((props) => (
-  <GlassEditBarBase {...props} includeSurfaceFill />
-));
-
-GlassEditBar.displayName = "GlassEditBar";
-
-export default GlassEditBar;
+export default function GlassEditBar(props) {
+  return <GlassEditBarBase {...props} includeSurfaceFill />;
+}

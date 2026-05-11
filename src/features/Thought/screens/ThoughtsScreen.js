@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Alert, StyleSheet, StatusBar } from "react-native";
+import { usePreventRemove } from "@react-navigation/native";
 import s from "./ThoughtsScreen.styles";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -39,6 +40,17 @@ import {
 
 const PILE_HEADER_DEFER_MS = 340;
 const PILE_ENTRY_CONSUME_MS = 900;
+const PILE_EXIT_DURATION_MS = 280;
+const PILE_EXIT_NAV_DELAY_MS = PILE_EXIT_DURATION_MS + 24;
+
+const isValidPileTransitionPosition = (position) =>
+  Boolean(position) &&
+  Number.isFinite(position.x) &&
+  Number.isFinite(position.y) &&
+  Number.isFinite(position.width) &&
+  Number.isFinite(position.height) &&
+  position.width > 0 &&
+  position.height > 0;
 
 export default function ThoughtsScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -120,7 +132,7 @@ export default function ThoughtsScreen({ navigation, route }) {
   } = planForm;
 
   // Schedule Data Hook
-  // 当打卡需要量化输入时，进入原生规划详情页填写，保持右滑返回一致。
+  // ★ 堆页内不需要 plans/habitLogs，跳过以减轻首帧 JS 开销
   const scheduleData = useScheduleData((plan) => {
     navigation.navigate("SchedulePlanDetail", {
       detailType: "habit",
@@ -137,6 +149,13 @@ export default function ThoughtsScreen({ navigation, route }) {
   const [isPileEntrySettling, setIsPileEntrySettling] = useState(
     !!route.params?.pilePosition,
   );
+  const pileTransitionOriginRef = useRef(route.params?.pilePosition || null);
+  const [pileExitPosition, setPileExitPosition] = useState(null);
+  const [isPileClosing, setIsPileClosing] = useState(false);
+  const isPileClosingRef = useRef(false);
+  const [isPileRemoveAllowed, setIsPileRemoveAllowed] = useState(false);
+  const pendingPileExitActionRef = useRef(null);
+  const pileExitTimerRef = useRef(null);
   const {
     activeDrawerTab,
     pillsData,
@@ -267,12 +286,12 @@ export default function ThoughtsScreen({ navigation, route }) {
   useThoughtsScreenFocusRefresh({
     navigation,
     activeDrawerTab,
-    loadDiaries,
+    loadDiaries: isInsidePile ? undefined : loadDiaries,
     loadThoughts,
-    loadPlans,
-    loadHabitLogs,
-    loadCategoryBoards,
-    loadTabContent,
+    loadPlans: isInsidePile ? undefined : loadPlans,
+    loadHabitLogs: isInsidePile ? undefined : loadHabitLogs,
+    loadCategoryBoards: isInsidePile ? undefined : loadCategoryBoards,
+    loadTabContent: isInsidePile ? undefined : loadTabContent,
   });
 
   useEffect(() => {
@@ -293,6 +312,14 @@ export default function ThoughtsScreen({ navigation, route }) {
       clearTimeout(consumeTimer);
     };
   }, [pileEntryPosition]);
+
+  useEffect(() => {
+    return () => {
+      if (pileExitTimerRef.current) {
+        clearTimeout(pileExitTimerRef.current);
+      }
+    };
+  }, []);
 
   // 使用共享 hook 的 handleCreateHabitSubmit（消除重复代码，同时修复缺失 startTime/endTime 的 bug）
   const { handleCreateHabitSubmit } = usePlanActions({
@@ -357,7 +384,7 @@ export default function ThoughtsScreen({ navigation, route }) {
     ],
   );
 
-  const handleThoughtsGoBack = useCallback(() => {
+  const persistMoveDraftBeforeLeavingPile = useCallback(() => {
     if (currentPile && isMoveMode && selectedThoughtIds.size > 0) {
       setThoughtMoveDraft({
         ids: Array.from(selectedThoughtIds),
@@ -365,26 +392,115 @@ export default function ThoughtsScreen({ navigation, route }) {
         sourcePileId: currentPile.id,
       });
     }
-    navigation.goBack();
   }, [
     currentPile,
     isMoveMode,
-    navigation,
     selectedItemsForMoveDraft,
     selectedThoughtIds,
   ]);
 
-  const renderThoughtOrPile = (item, options = {}) => {
-    const shouldAnimatePileEntry =
-      isInsidePile && !!pileEntryPosition && options.entryIndex != null;
-    const animIndex = shouldAnimatePileEntry ? options.entryIndex : undefined;
+  const startPileExit = useCallback(
+    (navigationAction) => {
+      if (isPileClosingRef.current) return;
+
+      persistMoveDraftBeforeLeavingPile();
+      const origin = pileTransitionOriginRef.current;
+      const canMirrorExit =
+        isInsidePile && isValidPileTransitionPosition(origin);
+
+      if (!canMirrorExit) {
+        if (navigationAction) {
+          navigation.dispatch(navigationAction);
+        } else {
+          navigation.goBack();
+        }
+        return;
+      }
+
+      isPileClosingRef.current = true;
+      setIsPileClosing(true);
+      setPileExitPosition(origin);
+      setIsPileEntrySettling(true);
+
+      if (pileExitTimerRef.current) {
+        clearTimeout(pileExitTimerRef.current);
+      }
+
+      pileExitTimerRef.current = setTimeout(() => {
+        pendingPileExitActionRef.current = {
+          hasAction: Boolean(navigationAction),
+          action: navigationAction,
+        };
+        setIsPileRemoveAllowed(true);
+      }, PILE_EXIT_NAV_DELAY_MS);
+    },
+    [
+      isInsidePile,
+      navigation,
+      persistMoveDraftBeforeLeavingPile,
+    ],
+  );
+
+  useEffect(() => {
+    if (!isPileRemoveAllowed || !pendingPileExitActionRef.current) return;
+
+    const { hasAction, action } = pendingPileExitActionRef.current;
+    pendingPileExitActionRef.current = null;
+
+    if (hasAction) {
+      navigation.dispatch(action);
+    } else {
+      navigation.goBack();
+    }
+  }, [isPileRemoveAllowed, navigation]);
+
+  const shouldPreventPileRemove =
+    isInsidePile &&
+    isValidPileTransitionPosition(pileTransitionOriginRef.current) &&
+    !isPileRemoveAllowed;
+
+  usePreventRemove(shouldPreventPileRemove, ({ data }) => {
+    startPileExit(data.action);
+  });
+
+  const handleThoughtsGoBack = useCallback(() => {
+    startPileExit();
+  }, [startPileExit]);
+
+  // ★ Ref-Sync：高频变化的状态通过 ref 读取，保持 renderThoughtOrPile 稳定
+  const isSelectionModeRef = useRef(isSelectionMode);
+  isSelectionModeRef.current = isSelectionMode;
+  const selectedThoughtIdsRef = useRef(selectedThoughtIds);
+  selectedThoughtIdsRef.current = selectedThoughtIds;
+  const isMoveModeRef = useRef(isMoveMode);
+  isMoveModeRef.current = isMoveMode;
+  const selectionSourceKindRef = useRef(selectionSourceKind);
+  selectionSourceKindRef.current = selectionSourceKind;
+  const canMoveSelectionIntoPileRef = useRef(canMoveSelectionIntoPile);
+  canMoveSelectionIntoPileRef.current = canMoveSelectionIntoPile;
+  const isPileClosingRef2 = useRef(isPileClosing);
+  isPileClosingRef2.current = isPileClosing;
+  const pileEntryPosRef = useRef(pileEntryPosition);
+  pileEntryPosRef.current = pileEntryPosition;
+  const pileExitPosRef = useRef(pileExitPosition);
+  pileExitPosRef.current = pileExitPosition;
+
+  const renderThoughtOrPile = useCallback((item, options = {}) => {
+    const isPileClosing = isPileClosingRef2.current;
+    const activePileTransitionPosition = isPileClosing
+      ? pileExitPosRef.current
+      : pileEntryPosRef.current;
+    const shouldAnimatePileTransition =
+      isInsidePile &&
+      isValidPileTransitionPosition(activePileTransitionPosition) &&
+      options.entryIndex != null;
+    const animIndex = shouldAnimatePileTransition ? options.entryIndex : undefined;
     return (
       <ThoughtCard
-        key={item.id}
         item={item}
         COLORS={COLORS}
-        isSelectionMode={isSelectionMode}
-        selectedThoughtIds={selectedThoughtIds}
+        isSelectionMode={isSelectionModeRef.current}
+        selectedThoughtIds={selectedThoughtIdsRef.current}
         setSelectedThoughtIds={setSelectedThoughtIds}
         setIsSelectionMode={setIsSelectionMode}
         setIsEditing={setIsEditing}
@@ -393,14 +509,18 @@ export default function ThoughtsScreen({ navigation, route }) {
         onOpenPile={handleOpenPile}
         onOpenPileAsMoveTarget={handleOpenPileAsMoveTarget}
         onNavigateStart={options.onNavigateStart}
-        isMoveMode={isMoveMode}
-        selectionSourceKind={selectionSourceKind}
-        canMoveSelectionIntoPile={canMoveSelectionIntoPile}
+        isMoveMode={isMoveModeRef.current}
+        selectionSourceKind={selectionSourceKindRef.current}
+        canMoveSelectionIntoPile={canMoveSelectionIntoPileRef.current}
         enterAnimIndex={animIndex}
-        openFromPosition={shouldAnimatePileEntry ? pileEntryPosition : null}
+        openFromPosition={
+          shouldAnimatePileTransition ? activePileTransitionPosition : null
+        }
+        pileTransitionDirection={isPileClosing ? "exit" : "enter"}
       />
     );
-  };
+  }, [COLORS, handleOpenPile, handleOpenPileAsMoveTarget, isInsidePile,
+      navigation, setIsEditing, setIsSelectionMode, setSelectedThoughtIds, startEditing]);
 
   usePileMenuAction({
     currentPile,
@@ -433,7 +553,7 @@ export default function ThoughtsScreen({ navigation, route }) {
       <StatusBar barStyle={ac.bar} />
       <ThoughtsScreenContent
         currentPile={currentPile}
-        deferPileHeader={isPileEntrySettling}
+        deferPileHeader={isPileEntrySettling || isPileClosing}
         colors={COLORS}
         isEditing={isEditing}
         isSelectionMode={isSelectionMode}
@@ -464,6 +584,7 @@ export default function ThoughtsScreen({ navigation, route }) {
         displayItems={displayItems}
         renderThoughtOrPile={renderThoughtOrPile}
         isDraggingCategory={isDraggingCategory}
+        isPileClosing={isPileClosing}
       />
 
       <ThoughtsModals
@@ -517,7 +638,7 @@ export default function ThoughtsScreen({ navigation, route }) {
       />
 
       {/* ╢╢ 浮动添加按钮 (FAB) — 仅「非编辑模式且叶子分类选中」时可见（铁律） ╢╢ */}
-      {!isSelectionMode && !isEditing && isLeafTabSelected && (
+      {!isPileClosing && !isSelectionMode && !isEditing && isLeafTabSelected && (
         <GlassIconButton
           onPress={handleAddThought}
           icon="add"
@@ -529,7 +650,7 @@ export default function ThoughtsScreen({ navigation, route }) {
 
       {/* ╢╢ 底部编辑聚合栏 (对齐仓库页) ╢╢ */}
       <ThoughtsSelectionEditBar
-        isVisible={isSelectionMode}
+        isVisible={isSelectionMode && !isPileClosing}
         selectedCount={selectedThoughtIds.size}
         isPinnedSelection={editBarPinLabel}
         isMoveMode={isMoveMode}

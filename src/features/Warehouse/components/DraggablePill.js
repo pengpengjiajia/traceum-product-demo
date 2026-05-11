@@ -114,10 +114,10 @@ const DraggablePill = React.memo(function DraggablePill({
         renderContent={renderPillContent}
         shadowStyle={
           isOverlay && {
-            shadowOpacity: 0.18,
-            shadowRadius: 16,
+            shadowOpacity: 0.06,
+            shadowRadius: 8,
             shadowOffset: { width: 0, height: 0 },
-            elevation: 10,
+            elevation: 3,
           }
         }
       />

@@ -46,6 +46,7 @@ depends: ["sys-naming-and-data"]
 | 15 | 多态关系查询必须限定语义来源 | `links` 查询/删除必须对齐写入端的 `link_origin`，必要时同时限定 source/target type；行动↔实体不得从 `links` 推断，必须读 `habit_items` | 关系串线、误删、误记日志 |
 | 16 | 媒体备份必须跨容器可读 | 导出 `file://.../Documents/...` 图片时，若旧 iOS 容器绝对路径不可读，必须 fallback 到当前 `FileSystem.documentDirectory` 下的同相对路径；`inspect:backup` 不得出现未内嵌本地媒体 warning | 跨设备/重装后图片丢失 |
 | 17 | 删除先落库再关页 | 详情页删除必须 `await` 数据库删除返回成功，再刷新列表 / 日志并关闭页面；禁止 fire-and-forget 后立刻 `onClose()` | 已删数据短暂回弹、用户误判未删除 |
+| 18 | action_moment 生命周期 | `action_moment` thought 标题始终为空，业务空判断只看 `hasMeaningfulMarkdownContent(content) \|\| images.length > 0`；UPDATE 分支必须 `INSERT OR IGNORE` 自修复 link；清空后的硬删走 `hardDeleteThoughtTree` 确保 mention links / thought_logs / moment_meta 全清；`action_moment` 必须注册于 `relationshipTypes.ts`、`backupIntegrity.ts`、`databaseOrphanAudit.js`、`check_database_orphan_contract.js` 四处 | 空壳落库/mention 孤儿/审计脚本失败 |
 
 ## 必跑门禁
 

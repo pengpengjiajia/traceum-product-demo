@@ -13,6 +13,12 @@ const SEARCHABLE_THOUGHTS_WHERE = `
     WHERE board_parent.id = thoughts.parent_id
       AND board_parent.type = 'board'
   )
+  AND NOT EXISTS (
+    SELECT 1 FROM links l
+    WHERE l.target_id = thoughts.id
+      AND l.target_type = 'thought'
+      AND l.link_origin = 'action_moment'
+  )
 `;
 
 export const searchThoughts = async (query) => {

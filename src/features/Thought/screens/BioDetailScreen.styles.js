@@ -145,7 +145,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     overflow: "visible",
     zIndex: 9,
-    elevation: 9,
+    elevation: 0,
   },
   mentionAssistOverlay: {
     bottom: 0,
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
     zIndex: 10,
-    elevation: 10,
+    elevation: 0,
   },
   mentionAssistHost: {
     backgroundColor: "#FFF",
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: 0,
     zIndex: 12,
-    elevation: 12,
+    elevation: 0,
   },
   mentionAccessoryGap: {
     height: DETAIL_MENTION_PANEL_GAP,
@@ -172,8 +172,8 @@ const styles = StyleSheet.create({
   markdownAccessoryHost: {
     backgroundColor: "#FFF",
     zIndex: 1,
-    elevation: 1,
-    overflow: "hidden",
+    elevation: 0,
+    overflow: "visible",
   },
   // 建议列表样式
   suggestionsContainer: {

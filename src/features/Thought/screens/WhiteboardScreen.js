@@ -189,6 +189,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     handleLinkDelete,
     handleEditLabel,
     bestPorts,
+    scheduleLinksVersionUpdate,
   } = useWhiteboardLinks({
     links,
     linksVersion,
@@ -250,6 +251,7 @@ export default function WhiteboardScreen({ navigation, route }) {
     loadNotes,
     loadGroups,
     bestPorts,
+    scheduleLinksVersionUpdate,
   });
 
   const handleBlankLongPress = useCallback((payload) => {

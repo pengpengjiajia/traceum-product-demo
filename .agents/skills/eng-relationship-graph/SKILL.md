@@ -104,6 +104,7 @@ shared/database/
 每种实体通过 `safeSelect()` 安全查询 `created_at`。
 每个节点包含字段：`id`(字符串)、`title`、`type`、`created_at`(可能 null)、`connectionCount`(连接数)、`ended_at` (生命终点，可选)。
 全屏关系图谱只渲染“可关系化的内容节点”：具体实体 `item`、具体想法/日记 `thought`、长期目标 `goal`、项目 `project`、行动 `habit`。结构容器节点不得进入图谱：阶段 `stage`、仓库/想法分类 `category`、想法堆/白板/首页胶囊标题 `pile/board` 只能作为组织结构或折叠关系来源，不能成为可见节点、可点击节点、时间轴节点或连接数节点。
+**action_moment 行动记录**必须作为独立想法节点出现在图谱中，其 `link_origin='action_moment'` 边也参与图谱构建。**日记分类下的想法**默认不进入图谱，除非该日记被其他节点 @提及（存在 incoming `link_origin='mention'` 链接指向它），此时才显示。
 结构容器不入图谱，也不按隐藏容器聚类牵引当前全屏布局。实体环和想法环优先保持全圆方向均匀的自然环带分布；真实关系边、生命周期过滤和用户拖动始终优先。
 
 > ✨ **时间维度与旧物/接替切换（Point-in-Time Snapshot）**：

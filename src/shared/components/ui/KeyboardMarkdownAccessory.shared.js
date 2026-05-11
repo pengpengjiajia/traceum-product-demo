@@ -1,4 +1,4 @@
-import React, { useCallback } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import { Keyboard } from "react-native";
 
 import MarkdownToolbar from "@engines/thought-template/MarkdownToolbar";
@@ -20,10 +20,27 @@ export default function KeyboardMarkdownAccessoryBase({
   onPickBottomImage = null,
   commandTargetRef = null,
 }) {
+  const previousKeyboardVisibleRef = useRef(keyboardVisible);
+
+  const exitMarkdownEditing = useCallback(() => {
+    commandTargetRef?.current?.exitMarkdownEditing?.();
+  }, [commandTargetRef]);
+
   const handleDismissKeyboard = useCallback(() => {
+    commandTargetRef?.current?.exitMarkdownEditing?.();
     commandTargetRef?.current?.blur?.();
     Keyboard.dismiss();
   }, [commandTargetRef]);
+
+  useEffect(() => {
+    const wasKeyboardVisible = previousKeyboardVisibleRef.current;
+    previousKeyboardVisibleRef.current = keyboardVisible;
+    if (!wasKeyboardVisible || keyboardVisible) return undefined;
+
+    exitMarkdownEditing();
+    const confirmExitTimer = setTimeout(exitMarkdownEditing, 120);
+    return () => clearTimeout(confirmExitTimer);
+  }, [exitMarkdownEditing, keyboardVisible]);
 
   if (!enabled) {
     return null;

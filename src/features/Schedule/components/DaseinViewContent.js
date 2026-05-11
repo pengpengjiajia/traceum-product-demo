@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { ScrollView, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 
 import TidalFlowSection from "./TidalFlowSection";
 import WeekDateStrip from "./WeekDateStrip";
@@ -13,7 +14,7 @@ const DaseinViewContent = ({
   styles,
   scrollViewRef,
   scrollEnabled,
-  pullDownPan,
+  overlayPanGesture,
   handleScroll,
   handleScrollEndDrag,
   handleScrollLayout,
@@ -32,6 +33,7 @@ const DaseinViewContent = ({
   diaryHintText,
   focusDisplay,
   actionThoughtsMap,
+  focusMinutesByPlan,
   onOpenPlanDetail,
   handleEnergyFill,
   handleCancelCheckIn,
@@ -44,6 +46,9 @@ const DaseinViewContent = ({
   handlePileSettings,
   isDaseinView,
   handleToggleDaseinView,
+  recordMode,
+  enterRecordMode,
+  exitRecordMode,
   todayMoments,
   handleViewMoment,
   renderAction,
@@ -54,78 +59,86 @@ const DaseinViewContent = ({
     setDayRecordAccessoryState(nextState);
   }, []);
 
-  return (
-    <View
-      style={[styles.root, { backgroundColor: "transparent" }]}
-      {...pullDownPan.panHandlers}
+  const scrollView = (
+    <ScrollView
+      ref={scrollViewRef}
+      style={styles.flex1}
+      contentContainerStyle={styles.scroll}
+      showsVerticalScrollIndicator={false}
+      scrollEnabled={scrollEnabled}
+      keyboardShouldPersistTaps="always"
+      bounces={supportsScrollBounce}
+      alwaysBounceVertical={supportsScrollBounce}
+      overScrollMode="never"
+      onLayout={handleScrollLayout}
+      onContentSizeChange={handleScrollContentSizeChange}
+      onScroll={handleScroll}
+      onScrollEndDrag={handleScrollEndDrag}
+      scrollEventThrottle={16}
+      removeClippedSubviews
     >
-      <ScrollView
-        ref={scrollViewRef}
-        style={styles.flex1}
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        scrollEnabled={scrollEnabled}
-        keyboardShouldPersistTaps="always"
-        bounces={supportsScrollBounce}
-        alwaysBounceVertical={supportsScrollBounce}
-        onLayout={handleScrollLayout}
-        onContentSizeChange={handleScrollContentSizeChange}
-        onScroll={handleScroll}
-        onScrollEndDrag={handleScrollEndDrag}
-        scrollEventThrottle={16}
-        removeClippedSubviews
-      >
-        <View style={styles.weekStripOpen}>
-          <WeekDateStrip
-            selectedDate={selectedDate}
-            todayStr={todayStr}
-            onSelectDate={setSelectedDate}
-            onScrollLock={wrappedScrollLock}
-            ac={ac}
-          />
-        </View>
+      <View style={styles.weekStripOpen}>
+        <WeekDateStrip
+          selectedDate={selectedDate}
+          todayStr={todayStr}
+          onSelectDate={setSelectedDate}
+          onScrollLock={wrappedScrollLock}
+          ac={ac}
+          disabled={recordMode === 'recording'}
+        />
+      </View>
 
-        <View style={[styles.tidalOpenSection, { minHeight: tidalCardContentMinHeight }]}>
-          <TidalFlowSection
-            selectedActions={selectedActions}
-            timedActions={timedActions}
-            selectedDate={selectedDate}
-            todayStr={todayStr}
-            nowStr={nowStr}
-            exploreLabel={exploreLabel}
-            todayDiary={todayDiary}
-            todayThoughts={todayThoughts}
-            diaryHintText={diaryHintText}
-            focusDisplay={focusDisplay}
-            actionThoughtsMap={actionThoughtsMap}
-            onOpenPlanDetail={onOpenPlanDetail}
-            onEnergyFill={handleEnergyFill}
-            onScrollLock={wrappedScrollLock}
-            onCancelCheckIn={handleCancelCheckIn}
-            onDiaryPress={handleDiaryPress}
-            onDiarySaved={() => {
-              loadSelectedDiary();
-              loadTodayThoughts();
-            }}
-            onThoughtSaved={() => loadTodayThoughts()}
-            onThoughtPress={handleThoughtPress}
-            onStartFocus={handleStartFocus}
-            onAdd={onAdd}
-            onPileSettings={handlePileSettings}
-            isDaseinView={isDaseinView}
-            onToggleDaseinView={handleToggleDaseinView}
-            onNavigatePlanning={() => navigation.navigate("PlanPanorama")}
-            onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}
-            renderAction={renderAction}
-            timelineCanvasMinHeight={TIDAL_TIMELINE_MIN_HEIGHT}
-            ac={ac}
-            todayMoments={todayMoments}
-            onViewMoment={handleViewMoment}
-          />
-        </View>
+      <View style={[styles.tidalOpenSection, { minHeight: tidalCardContentMinHeight }]}>
+        <TidalFlowSection
+          selectedActions={selectedActions}
+          timedActions={timedActions}
+          selectedDate={selectedDate}
+          todayStr={todayStr}
+          nowStr={nowStr}
+          exploreLabel={exploreLabel}
+          todayDiary={todayDiary}
+          todayThoughts={todayThoughts}
+          diaryHintText={diaryHintText}
+          focusDisplay={focusDisplay}
+          actionThoughtsMap={actionThoughtsMap}
+          focusMinutesByPlan={focusMinutesByPlan}
+          onOpenPlanDetail={onOpenPlanDetail}
+          onEnergyFill={handleEnergyFill}
+          onScrollLock={wrappedScrollLock}
+          onCancelCheckIn={handleCancelCheckIn}
+          onDiaryPress={handleDiaryPress}
+          onDiarySaved={() => {
+            loadSelectedDiary();
+            loadTodayThoughts();
+          }}
+          onThoughtSaved={() => loadTodayThoughts()}
+          onThoughtPress={handleThoughtPress}
+          onStartFocus={handleStartFocus}
+          onAdd={onAdd}
+          onPileSettings={handlePileSettings}
+          isDaseinView={isDaseinView}
+          onToggleDaseinView={handleToggleDaseinView}
+          recordMode={recordMode}
+          onEnterRecordMode={enterRecordMode}
+          onExitRecordMode={exitRecordMode}
+          onNavigatePlanning={() => navigation.navigate("PlanPanorama")}
+          onDayRecordAccessoryStateChange={handleDayRecordAccessoryStateChange}
+          renderAction={renderAction}
+          timelineCanvasMinHeight={TIDAL_TIMELINE_MIN_HEIGHT}
+          ac={ac}
+          todayMoments={todayMoments}
+          onViewMoment={handleViewMoment}
+        />
+      </View>
 
-        <View style={styles.heightSpacer100} />
-      </ScrollView>
+      <View style={styles.heightSpacer100} />
+    </ScrollView>
+  );
+
+  // ★ 根容器：Android 用 GestureDetector 包裹，native 层手势优先于子 Pressable
+  const rootContent = (
+    <View style={[styles.root, { backgroundColor: "transparent" }]}>
+      {scrollView}
 
       {!isDaseinView && typeof onAdd === "function" ? (
         <GlassIconButton
@@ -161,6 +174,14 @@ const DaseinViewContent = ({
         </View>
       ) : null}
     </View>
+  );
+
+  return overlayPanGesture ? (
+    <GestureDetector gesture={overlayPanGesture}>
+      {rootContent}
+    </GestureDetector>
+  ) : (
+    rootContent
   );
 };
 

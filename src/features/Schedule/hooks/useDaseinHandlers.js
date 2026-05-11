@@ -111,9 +111,11 @@ const useDaseinHandlers = ({
         setShowFocusTimer(false);
     }, []);
 
-    const handleFocusComplete = useCallback(() => {
+    const handleFocusComplete = useCallback(({ savedSession, action } = {}) => {
         loadFocusStats();
         onRefresh?.();
+        // 返回结果供 DaseinView 处理专注后导航
+        return { savedSession, action };
     }, [loadFocusStats, onRefresh]);
 
     const handleCheckIn = useCallback(async (actionId) => {
@@ -191,6 +193,8 @@ const useDaseinHandlers = ({
         navigation.navigate('DiaryDetail', {
             bioItem,
             defaultTitle: diaryTitle,
+            showDayMoments: true,
+            momentDate: selectedDate,
             onSave: async (item) => {
                 const curContent = item.content || '';
                 const savedId = await saveDiaryToThoughtsPile({

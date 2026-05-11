@@ -1,11 +1,9 @@
-import React, { useMemo } from "react";
+import React from "react";
 import { View, Text } from "react-native";
+import Bounceable from "@shared/components/ui/Bounceable";
 import { useLanguage } from "@shared/i18n";
 import styles from "./DaseinView.styles";
-import {
-  getActionDurationMinutes,
-  hasActionTimeAnchor,
-} from "../utils/actionTime";
+import { hasActionTimeAnchor } from "../utils/actionTime";
 
 const formatMinutes = (mins) => {
   const h = Math.floor(mins / 60);
@@ -14,47 +12,34 @@ const formatMinutes = (mins) => {
   return m > 0 ? `${m}m` : "";
 };
 
-const getActionMinutes = (action) => {
-  return getActionDurationMinutes(action);
-};
-
 const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
   daseinGroups,
   selectedActions,
   renderAction,
   ac,
+  focusMinutesByPlan = {},
+  onOpenPlanDetail,
 }) {
   const { t } = useLanguage();
-  const allMins = useMemo(
-    () => selectedActions.reduce((sum, action) => sum + getActionMinutes(action), 0),
-    [selectedActions],
-  );
 
   return (
     <View>
       {daseinGroups.map((group, gi) => {
-        const groupMins = group.actions.reduce(
-          (sum, action) => sum + getActionMinutes(action),
-          0,
-        );
-        const pct = allMins > 0 ? Math.round((groupMins / allMins) * 100) : 0;
-        const timeStr = formatMinutes(groupMins);
-
         return (
           <View
             key={group.id}
             style={{ marginBottom: gi < daseinGroups.length - 1 ? 16 : 0 }}
           >
-            <View style={styles.daseinGroupHeader}>
-              <View
-                style={[
-                  styles.daseinGroupAccent,
-                  {
-                    backgroundColor:
-                      group.id !== "__none__" ? group.soul?.color || "#8E9AAF" : "#E5E5EA",
-                  },
-                ]}
-              />
+            <Bounceable
+              onPress={() => {
+                if (group.id !== "__none__" && onOpenPlanDetail) {
+                  onOpenPlanDetail({ id: group.id, title: group.title, type: "goal" });
+                }
+              }}
+              contentStyle={styles.daseinGroupHeader}
+              disabled={group.id === "__none__"}
+            >
+
               <Text
                 style={[
                   styles.daseinGroupTitle,
@@ -70,20 +55,9 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
                   ? `→ ${group.title}`
                   : `→ ${t("schedule.direction.freeGrowth", "自由生长")}`}
               </Text>
-            </View>
+            </Bounceable>
 
-            {group.id !== "__none__" ? (
-              timeStr !== "" && (
-                <Text
-                  style={[styles.daseinGroupMeta, { color: ac?.text3 || "#C7C7CC" }]}
-                >
-                  {t("schedule.direction.todayPresence", "今天 {{time}} · 占你 {{percent}}% 的存在", {
-                    time: timeStr,
-                    percent: pct,
-                  })}
-                </Text>
-              )
-            ) : (
+            {group.id === "__none__" && (
               <Text
                 style={[
                   styles.daseinGroupMeta,
@@ -106,16 +80,21 @@ const TidalDaseinGroupsView = React.memo(function TidalDaseinGroupsView({
               const firstTimedIndex = timedIndexes[0] ?? -1;
               const lastTimedIndex = timedIndexes[timedIndexes.length - 1] ?? -1;
 
-              return group.actions.map((action, index) => (
-                <React.Fragment key={action.id}>
-                  {index > 0 && <View style={styles.actionDivider} />}
-                  {renderAction(action, {
-                    showTimeAnchor: true,
-                    isFirstTimeAnchor: index === firstTimedIndex,
-                    isLastTimeAnchor: index === lastTimedIndex,
-                  })}
-                </React.Fragment>
-              ));
+              return group.actions.map((action, index) => {
+                const focusMins = focusMinutesByPlan[action.id] || 0;
+                const overrideDurationLabel = focusMins > 0 ? formatMinutes(focusMins) : "";
+                return (
+                  <React.Fragment key={action.id}>
+                    {index > 0 && <View style={styles.actionDivider} />}
+                    {renderAction(action, {
+                      showTimeAnchor: true,
+                      isFirstTimeAnchor: index === firstTimedIndex,
+                      isLastTimeAnchor: index === lastTimedIndex,
+                      overrideDurationLabel,
+                    })}
+                  </React.Fragment>
+                );
+              });
             })()}
           </View>
         );

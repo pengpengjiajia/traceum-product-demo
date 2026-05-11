@@ -26,6 +26,33 @@ export const HEADING_LEVELS = [
     size: 13,
     weight: "500",
   },
+  {
+    id: "h4",
+    label: "H4",
+    sublabel: "四级",
+    sublabelKey: "thoughts.editor.heading4",
+    syntax: "#### ",
+    size: 13,
+    weight: "500",
+  },
+  {
+    id: "h5",
+    label: "H5",
+    sublabel: "五级",
+    sublabelKey: "thoughts.editor.heading5",
+    syntax: "##### ",
+    size: 12,
+    weight: "500",
+  },
+  {
+    id: "h6",
+    label: "H6",
+    sublabel: "六级",
+    sublabelKey: "thoughts.editor.heading6",
+    syntax: "###### ",
+    size: 11,
+    weight: "500",
+  },
 ];
 
 export const GROUPS = [
@@ -43,13 +70,13 @@ export const GROUPS = [
       },
       {
         id: "italic",
-        label: "I",
+        icon: "format-italic",
+        iconFamily: "mci",
+        iconSize: 17,
+        iconStyle: { marginTop: 3 },
         type: "wrap",
         syntax: "*",
         color: "#48484A",
-        fontWeight: "600",
-        fontStyle: "italic",
-        fontSize: 15,
       },
       {
         id: "strikethrough",
@@ -60,6 +87,23 @@ export const GROUPS = [
         fontWeight: "600",
         textDecorationLine: "line-through",
         fontSize: 15,
+      },
+      {
+        id: "highlight",
+        icon: "format-color-highlight",
+        iconFamily: "mci",
+        iconSize: 17,
+        iconStyle: { marginTop: 3 },
+        type: "wrap",
+        syntax: "==",
+        color: "#3C3C43",
+      },
+      {
+        id: "code",
+        icon: "code-slash-outline",
+        type: "wrap",
+        syntax: "`",
+        color: "#3C3C43",
       },
     ],
   },
@@ -85,7 +129,7 @@ export const GROUPS = [
     ],
   },
   {
-    id: "extras",
+    id: "blocks",
     items: [
       {
         id: "blockquote",
@@ -93,13 +137,6 @@ export const GROUPS = [
         type: "prefix",
         syntax: "> ",
         color: "#8E8E93",
-      },
-      {
-        id: "code",
-        icon: "code-slash-outline",
-        type: "wrap",
-        syntax: "`",
-        color: "#3C3C43",
       },
       {
         id: "mention",
@@ -110,11 +147,30 @@ export const GROUPS = [
         fontWeight: "600",
         fontSize: 15,
       },
+    ],
+  },
+  {
+    id: "structure",
+    items: [
       {
         id: "divider",
         icon: "remove-outline",
         type: "insert",
         syntax: "\n---\n",
+        color: "#8E8E93",
+      },
+      {
+        id: "indent",
+        icon: "arrow-forward-outline",
+        type: "action",
+        command: "indentBlock",
+        color: "#8E8E93",
+      },
+      {
+        id: "outdent",
+        icon: "arrow-back-outline",
+        type: "action",
+        command: "outdentBlock",
         color: "#8E8E93",
       },
     ],

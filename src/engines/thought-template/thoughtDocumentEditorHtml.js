@@ -45,6 +45,8 @@ export function buildThoughtDocumentEditorHtml({
       var applyingExternalContent = false;
       var imageSourceMap = config.imageSourceMap || {};
       var isReadOnly = !!config.readOnly;
+      var isComposing = false;
+      var isTransformingSourceBlock = false;
 
       editor.setAttribute("data-placeholder", config.placeholder || "");
       function post(type, payload) {
@@ -110,6 +112,7 @@ export function buildThoughtDocumentEditorHtml({
         html = html.replace(/\`([^\`]+)\`/g, "<code>$1</code>");
         html = html.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
         html = html.replace(/~~([^~]+)~~/g, "<s>$1</s>");
+        html = html.replace(/==([^=]+)==/g, "<mark>$1</mark>");
         html = html.replace(/(^|[^*])\\*([^*\\n]+)\\*/g, "$1<em>$2</em>");
         return linkifyMentions(html);
       }
@@ -140,7 +143,14 @@ export function buildThoughtDocumentEditorHtml({
             match = line.match(/^[-*]\\s+(.*)$/);
           }
           if (!match) break;
-          html += "<li>" + inlineMarkdownToHtml(match[1]) + "</li>";
+          var liContent = match[1];
+          var taskMatch = liContent.match(/^\\[([x ])\\]\\s?(.*)$/);
+          if (taskMatch) {
+            var checked = taskMatch[1] === "x";
+            html += "<li class=\\"task-item" + (checked ? " task-checked" : "") + "\\" data-checked=\\"" + checked + "\\">" + inlineMarkdownToHtml(taskMatch[2]) + "</li>";
+          } else {
+            html += "<li>" + inlineMarkdownToHtml(liContent) + "</li>";
+          }
           index += 1;
         }
         html += kind === "ordered" ? "</ol>" : "</ul>";
@@ -181,7 +191,7 @@ export function buildThoughtDocumentEditorHtml({
             i += 1;
             continue;
           }
-          match = line.match(/^(#{1,3})\\s+(.*)$/);
+          match = line.match(/^(#{1,6})\\s+(.*)$/);
           if (match) {
             html += "<h" + match[1].length + ">" + inlineMarkdownToHtml(match[2]) + "</h" + match[1].length + ">";
             i += 1;
@@ -220,9 +230,6 @@ export function buildThoughtDocumentEditorHtml({
         var tag = node.tagName;
         if (tag === "BR") return "";
         if (tag === "IMG") return "![](" + (node.getAttribute("src") || "") + ")";
-        if (node.classList && node.classList.contains("md-source-marker")) {
-          return decodeText(node.textContent || "");
-        }
         if (node.classList && node.classList.contains("mention")) {
           return decodeText(node.getAttribute("data-raw") || node.textContent || "");
         }
@@ -232,17 +239,18 @@ export function buildThoughtDocumentEditorHtml({
           text += inlineNodeToMarkdown(child);
         });
 
-        if (tag === "STRONG" || tag === "B") return inlineNodeHasSourceMarkers(node) ? text : "**" + text + "**";
-        if (tag === "EM" || tag === "I") return inlineNodeHasSourceMarkers(node) ? text : "*" + text + "*";
-        if (tag === "S" || tag === "STRIKE") return inlineNodeHasSourceMarkers(node) ? text : "~~" + text + "~~";
-        if (tag === "CODE") return inlineNodeHasSourceMarkers(node) ? text : "\`" + text + "\`";
+        if (tag === "STRONG" || tag === "B") return "**" + text + "**";
+        if (tag === "EM" || tag === "I") return "*" + text + "*";
+        if (tag === "S" || tag === "STRIKE") return "~~" + text + "~~";
+        if (tag === "MARK") return "==" + text + "==";
+        if (tag === "CODE") return "\`" + text + "\`";
         return text;
       }
       function blockToMarkdown(node) {
         if (!node || node.nodeType !== Node.ELEMENT_NODE) return "";
         var tag = node.tagName;
 
-        if (tag === "H1" || tag === "H2" || tag === "H3") {
+        if (/^H[1-6]$/.test(tag)) {
           return "#".repeat(Number(tag.slice(1))) + " " + inlineNodeToMarkdown(node).trim();
         }
 
@@ -268,21 +276,64 @@ export function buildThoughtDocumentEditorHtml({
 
         if (tag === "UL") {
           return Array.prototype.map.call(node.children, function (li) {
+            if (isSourceBlock(li)) return inlineNodeToMarkdown(li).trim();
+            if (li.classList && li.classList.contains("task-item")) {
+              var checked = li.classList.contains("task-checked") || li.getAttribute("data-checked") === "true";
+              return "- [" + (checked ? "x" : " ") + "] " + inlineNodeToMarkdown(li).trim();
+            }
             return "- " + inlineNodeToMarkdown(li).trim();
           }).join("\\n");
         }
 
         if (tag === "OL") {
           return Array.prototype.map.call(node.children, function (li, index) {
+            if (isSourceBlock(li)) return inlineNodeToMarkdown(li).trim();
             return String(index + 1) + ". " + inlineNodeToMarkdown(li).trim();
           }).join("\\n");
         }
 
         return inlineNodeToMarkdown(node).trim();
       }
+      function isRootBlockNode(node) {
+        return node && node.nodeType === Node.ELEMENT_NODE && /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE|FIGURE|UL|OL|HR)$/.test(node.tagName);
+      }
+      function normalizeEditorRootBlocks() {
+        var child = editor.firstChild;
+        var inlineBlock = null;
+        var hasRootBlock = false;
+
+        while (child) {
+          var next = child.nextSibling;
+          if (isRootBlockNode(child)) {
+            hasRootBlock = true;
+            inlineBlock = null;
+          } else if (child.nodeType === Node.TEXT_NODE || child.nodeType === Node.ELEMENT_NODE) {
+            if (!inlineBlock) {
+              inlineBlock = document.createElement("p");
+              editor.insertBefore(inlineBlock, child);
+              hasRootBlock = true;
+            }
+            inlineBlock.appendChild(child);
+          } else {
+            editor.removeChild(child);
+          }
+          child = next;
+        }
+
+        if (!hasRootBlock) {
+          var blank = document.createElement("p");
+          blank.appendChild(document.createElement("br"));
+          editor.appendChild(blank);
+        }
+
+        if (activeBlockNode && !editor.contains(activeBlockNode)) {
+          activeBlockNode = null;
+        }
+      }
       function serializeMarkdown() {
+        normalizeEditorRootBlocks();
         var blocks = Array.prototype.filter.call(editor.childNodes, function (node) {
-          return node.nodeType === Node.ELEMENT_NODE;
+          return isRootBlockNode(node);
         });
         var markdown = blocks.map(blockToMarkdown).join("\\n").replace(/\\n{3,}/g, "\\n\\n").replace(/[ \\t]+\\n/g, "\\n").trimEnd();
         if (!markdown.trim()) return "";
@@ -316,8 +367,8 @@ export function buildThoughtDocumentEditorHtml({
         });
       }
 
-      function emitContentChanged(force) {
-        if (isReadOnly) {
+      function emitContentChanged(force, bypassReadOnly) {
+        if (isReadOnly && !bypassReadOnly) {
           updateEmptyClass(lastMarkdown);
           postHeight();
           return;
@@ -417,7 +468,7 @@ export function buildThoughtDocumentEditorHtml({
       function closestBlock(node) {
         var el = node && node.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
         while (el && el !== editor) {
-          if (/^(P|DIV|H1|H2|H3|LI|BLOCKQUOTE|PRE|FIGURE)$/.test(el.tagName)) return el;
+          if (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|PRE|FIGURE)$/.test(el.tagName)) return el;
           el = el.parentElement;
         }
         return null;
@@ -607,17 +658,244 @@ export function buildThoughtDocumentEditorHtml({
         clearMentionState();
       }
 
+      function isSourceBlock(node) {
+        return node && node.classList && node.classList.contains("md-source-block");
+      }
+
+      function headingLevelFromText(text) {
+        var match = String(text || "").match(/^(#{1,6})\\s/);
+        return match ? match[1].length : 0;
+      }
+
+      function updateSourceBlockClass(block, level) {
+        if (!block || !block.classList) return;
+        for (var i = 1; i <= 6; i += 1) block.classList.remove("md-source-block-h" + i);
+        block.classList.remove("md-source-block-quote");
+        if (level) block.classList.add("md-source-block-h" + level);
+      }
+
+      function updateSourceBlockClassFromText(block) {
+        if (!block) return;
+        var text = decodeText(block.textContent || "").replace(/\\u200B/g, "");
+        var level = headingLevelFromText(text);
+        if (level) {
+          updateSourceBlockClass(block, level);
+          return;
+        }
+        updateSourceBlockClass(block, 0);
+        if (/^>\\s?/.test(text)) {
+          block.classList.add("md-source-block-quote");
+        }
+      }
+
+      function caretOffsetInBlock(block) {
+        var selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0 || !block || !block.contains(selection.anchorNode)) return 0;
+        var range = document.createRange();
+        range.selectNodeContents(block);
+        range.setEnd(selection.anchorNode, selection.anchorOffset);
+        return range.toString().length;
+      }
+
+      function sourceMarkdownForBlock(block) {
+        if (!block) return "";
+        if (block.tagName === "LI") {
+          var parent = block.parentNode;
+          var content = inlineNodeToMarkdown(block).trim();
+          if (block.classList && block.classList.contains("task-item")) {
+            var checked = block.classList.contains("task-checked") || block.getAttribute("data-checked") === "true";
+            return "- [" + (checked ? "x" : " ") + "] " + content;
+          }
+          if (parent && parent.tagName === "OL") {
+            var index = Array.prototype.indexOf.call(parent.children, block) + 1;
+            return String(Math.max(1, index)) + ". " + content;
+          }
+          return "- " + content;
+        }
+        return blockToMarkdown(block);
+      }
+
+      function sourcePrefixLengthForBlock(block, sourceText) {
+        if (!block) return 0;
+        if (/^H[1-6]$/.test(block.tagName)) return Number(block.tagName.slice(1)) + 1;
+        if (block.tagName === "BLOCKQUOTE") return sourceText.indexOf("> ") === 0 ? 2 : 1;
+        if (block.tagName === "LI") {
+          var taskMatch = sourceText.match(/^[-*]\\s+\\[[x ]\\]\\s+/);
+          if (taskMatch) return taskMatch[0].length;
+          var orderedMatch = sourceText.match(/^\\d+\\.\\s+/);
+          if (orderedMatch) return orderedMatch[0].length;
+          var bulletMatch = sourceText.match(/^[-*]\\s+/);
+          if (bulletMatch) return bulletMatch[0].length;
+        }
+        return 0;
+      }
+
+      function activateSourceBlock(block) {
+        if (!block || isSourceBlock(block) || /^(PRE|FIGURE)$/.test(block.tagName)) return block;
+        isTransformingSourceBlock = true;
+        var sourceText = sourceMarkdownForBlock(block);
+        var caretOffset = caretOffsetInBlock(block) + sourcePrefixLengthForBlock(block, sourceText);
+        var sourceBlock = block.tagName === "LI" ? block : document.createElement("p");
+        sourceBlock.classList.add("md-source-block");
+        if (sourceBlock !== block) {
+          sourceBlock.textContent = sourceText || "";
+          replaceElement(block, sourceBlock);
+        } else {
+          sourceBlock.textContent = sourceText || "";
+        }
+        updateSourceBlockClassFromText(sourceBlock);
+        var textNode = sourceBlock.firstChild || sourceBlock.appendChild(document.createTextNode(""));
+        var range = document.createRange();
+        range.setStart(textNode, Math.max(0, Math.min(caretOffset, textNode.nodeValue.length)));
+        range.collapse(true);
+        var selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        saveSelection();
+        isTransformingSourceBlock = false;
+        return sourceBlock;
+      }
+
+      function createBlockFromSourceText(text) {
+        var match;
+        if (!String(text || "").trim()) {
+          var blank = document.createElement("p");
+          blank.appendChild(document.createElement("br"));
+          return blank;
+        }
+        if (/^---+$/.test(text.trim())) {
+          return document.createElement("hr");
+        }
+        match = text.match(/^(#{1,6})\\s+(.*)$/);
+        if (match) {
+          var heading = document.createElement("h" + match[1].length);
+          heading.innerHTML = inlineMarkdownToHtml(match[2]);
+          return heading;
+        }
+        match = text.match(/^>\\s?(.*)$/);
+        if (match) {
+          var quote = document.createElement("blockquote");
+          quote.innerHTML = inlineMarkdownToHtml(match[1]);
+          return quote;
+        }
+        match = text.match(/^[-*]\\s+\\[([x ])\\]\\s?(.*)$/);
+        if (match) {
+          var taskList = document.createElement("ul");
+          var taskLi = document.createElement("li");
+          var checked = match[1] === "x";
+          taskLi.className = "task-item" + (checked ? " task-checked" : "");
+          taskLi.setAttribute("data-checked", checked);
+          taskLi.innerHTML = inlineMarkdownToHtml(match[2]);
+          taskList.appendChild(taskLi);
+          return taskList;
+        }
+        match = text.match(/^[-*]\\s+(.*)$/);
+        if (match) {
+          var ul = document.createElement("ul");
+          var li = document.createElement("li");
+          li.innerHTML = inlineMarkdownToHtml(match[1]);
+          ul.appendChild(li);
+          return ul;
+        }
+        match = text.match(/^\\d+\\.\\s+(.*)$/);
+        if (match) {
+          var ol = document.createElement("ol");
+          var oli = document.createElement("li");
+          oli.innerHTML = inlineMarkdownToHtml(match[1]);
+          ol.appendChild(oli);
+          return ol;
+        }
+        var p = document.createElement("p");
+        p.innerHTML = inlineMarkdownToHtml(text);
+        return p;
+      }
+
+      function deactivateSourceListItem(block, text) {
+        var parent = block.parentNode;
+        var match = text.match(/^[-*]\\s+\\[([x ])\\]\\s?(.*)$/);
+        if (match && parent && parent.tagName === "UL") {
+          var checked = match[1] === "x";
+          block.className = "task-item" + (checked ? " task-checked" : "");
+          block.setAttribute("data-checked", checked);
+          block.innerHTML = inlineMarkdownToHtml(match[2]);
+          normalizeMentionSpans();
+          return block;
+        }
+        match = text.match(/^[-*]\\s+(.*)$/);
+        if (match && parent && parent.tagName === "UL") {
+          block.removeAttribute("class");
+          block.removeAttribute("data-checked");
+          block.innerHTML = inlineMarkdownToHtml(match[1]);
+          normalizeMentionSpans();
+          return block;
+        }
+        match = text.match(/^\\d+\\.\\s+(.*)$/);
+        if (match && parent && parent.tagName === "OL") {
+          block.removeAttribute("class");
+          block.removeAttribute("data-checked");
+          block.innerHTML = inlineMarkdownToHtml(match[1]);
+          normalizeMentionSpans();
+          return block;
+        }
+        var replacement = createBlockFromSourceText(text);
+        if (parent && /^(UL|OL)$/.test(parent.tagName)) {
+          parent.parentNode.insertBefore(replacement, parent.nextSibling);
+          parent.removeChild(block);
+          if (!parent.children.length) parent.parentNode.removeChild(parent);
+        } else {
+          replaceElement(block, replacement);
+        }
+        normalizeMentionSpans();
+        return replacement;
+      }
+
+      function deactivateSourceBlock(block) {
+        if (!isSourceBlock(block)) return block;
+        isTransformingSourceBlock = true;
+        var text = decodeText(block.textContent || "").replace(/\\u200B/g, "");
+        var replacement = null;
+        if (block.tagName === "LI") {
+          replacement = deactivateSourceListItem(block, text);
+        } else {
+          replacement = createBlockFromSourceText(text);
+          replaceElement(block, replacement);
+          normalizeMentionSpans();
+        }
+        isTransformingSourceBlock = false;
+        return replacement;
+      }
+
+      function exitSourceEditingMode(forceEmit) {
+        isComposing = false;
+        if (activeBlockNode && isSourceBlock(activeBlockNode)) {
+          deactivateSourceBlock(activeBlockNode);
+        }
+        Array.prototype.forEach.call(editor.querySelectorAll(".md-source-block"), function (node) {
+          deactivateSourceBlock(node);
+        });
+        Array.prototype.forEach.call(editor.querySelectorAll(".active-block"), function (node) {
+          node.classList.remove("active-block");
+        });
+        activeBlockNode = null;
+        saveSelection();
+        emitContentChanged(!!forceEmit);
+      }
+
       function updateActiveBlock() {
+        if (isComposing || isTransformingSourceBlock) return;
         var block = currentBlock();
         if (activeBlockNode && activeBlockNode !== block) {
-          clearInlineSourceMarkers(activeBlockNode);
+          if (isSourceBlock(activeBlockNode)) {
+            deactivateSourceBlock(activeBlockNode);
+          }
         }
         Array.prototype.forEach.call(editor.querySelectorAll(".active-block"), function (node) {
           node.classList.remove("active-block");
         });
-        if (block) {
+        if (block && !/^(PRE|FIGURE)$/.test(block.tagName)) {
+          block = activateSourceBlock(block);
           block.classList.add("active-block");
-          decorateInlineSourceMarkers(block);
+          updateSourceBlockClassFromText(block);
         }
         activeBlockNode = block || null;
         post("selectionChanged", { selection: getSelectionOffsets(), blockTag: block ? block.tagName.toLowerCase() : null });
@@ -640,6 +918,7 @@ ${buildDocumentEditorMentionActivationRuntime()}
       function normalizeMarkdownShortcut() {
         var block = currentBlock();
         if (!block || !/^(P|DIV)$/.test(block.tagName)) return false;
+        if (isSourceBlock(block)) return false;
         var text = decodeText(block.textContent || "");
         var match;
 
@@ -654,7 +933,7 @@ ${buildDocumentEditorMentionActivationRuntime()}
           return true;
         }
 
-        match = text.match(/^(#{1,3})\\s+(.*)$/);
+        match = text.match(/^(#{1,6})\\s+(.*)$/);
         if (match) {
           var heading = document.createElement("h" + match[1].length);
           heading.innerHTML = inlineMarkdownToHtml(match[2]);
@@ -667,7 +946,15 @@ ${buildDocumentEditorMentionActivationRuntime()}
         if (match) {
           var ul = document.createElement("ul");
           var li = document.createElement("li");
-          li.innerHTML = inlineMarkdownToHtml(match[1]);
+          var taskMatch = match[1].match(/^\\[([x ])\\]\\s?(.*)$/);
+          if (taskMatch) {
+            var checked = taskMatch[1] === "x";
+            li.className = "task-item" + (checked ? " task-checked" : "");
+            li.setAttribute("data-checked", checked);
+            li.innerHTML = inlineMarkdownToHtml(taskMatch[2]);
+          } else {
+            li.innerHTML = inlineMarkdownToHtml(match[1]);
+          }
           ul.appendChild(li);
           replaceElement(block, ul);
           placeCursorAtEnd(li);
@@ -722,10 +1009,37 @@ ${buildDocumentEditorMentionActivationRuntime()}
 ${buildDocumentEditorImageRuntime()}
 ${buildDocumentEditorInlineFormatRuntime()}
 
+      function replaceCurrentSourceLine(transform) {
+        restoreSelection();
+        var block = currentBlock();
+        if (!block || !isSourceBlock(block)) return false;
+        var selection = window.getSelection();
+        if (!selection || selection.rangeCount === 0) return false;
+        var range = selection.getRangeAt(0);
+        var offsets = sourceSelectionOffsets(block, range);
+        var text = block.textContent || "";
+        var nextText = transform(text);
+        if (nextText == null || nextText === text) return true;
+        var delta = nextText.length - text.length;
+        setSourceBlockTextAndCaret(block, nextText, Math.max(0, offsets.end + delta));
+        emitContentChanged(true);
+        return true;
+      }
+
       function toggleHeading(level) {
         restoreSelection();
-        var tag = "H" + (level || 2);
+        level = Math.min(6, Math.max(1, Number(level) || 2));
         var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          return replaceCurrentSourceLine(function (text) {
+            var prefix = "#".repeat(level) + " ";
+            var match = text.match(/^(#{1,6})\\s+/);
+            if (match && match[0] === prefix) return text.slice(match[0].length);
+            if (match) return prefix + text.slice(match[0].length);
+            return prefix + text;
+          });
+        }
+        var tag = "H" + level;
         if (block && block.tagName === tag) {
           document.execCommand("formatBlock", false, "P");
         } else {
@@ -736,6 +1050,11 @@ ${buildDocumentEditorInlineFormatRuntime()}
       function toggleQuote() {
         restoreSelection();
         var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          return replaceCurrentSourceLine(function (text) {
+            return /^>\\s?/.test(text) ? text.replace(/^>\\s?/, "") : "> " + text;
+          });
+        }
         var quote = block ? block.closest("blockquote") : null;
         if (quote) {
           var p = document.createElement("p");
@@ -745,6 +1064,102 @@ ${buildDocumentEditorInlineFormatRuntime()}
         } else {
           document.execCommand("formatBlock", false, "BLOCKQUOTE");
         }
+      }
+
+      function toggleList(kind) {
+        restoreSelection();
+        var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          return replaceCurrentSourceLine(function (text) {
+            if (kind === "ordered") {
+              if (/^\\d+\\.\\s+/.test(text)) return text.replace(/^\\d+\\.\\s+/, "");
+              if (/^[-*]\\s+\\[[x ]\\]\\s*/.test(text)) return text.replace(/^[-*]\\s+\\[[x ]\\]\\s*/, "1. ");
+              if (/^[-*]\\s+/.test(text)) return text.replace(/^[-*]\\s+/, "1. ");
+              return "1. " + text;
+            }
+            if (/^[-*]\\s+(?!\\[[x ]\\])/.test(text)) return text.replace(/^[-*]\\s+/, "");
+            if (/^\\d+\\.\\s+/.test(text)) return text.replace(/^\\d+\\.\\s+/, "- ");
+            if (/^[-*]\\s+\\[[x ]\\]\\s*/.test(text)) return text.replace(/^[-*]\\s+\\[[x ]\\]\\s*/, "- ");
+            return "- " + text;
+          });
+        }
+        document.execCommand(kind === "ordered" ? "insertOrderedList" : "insertUnorderedList", false, null);
+      }
+
+      function toggleTaskList() {
+        restoreSelection();
+        var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          return replaceCurrentSourceLine(function (text) {
+            if (/^[-*]\\s+\\[[x ]\\]\\s*/.test(text)) {
+              return text.replace(/^[-*]\\s+\\[[x ]\\]\\s*/, "");
+            }
+            if (/^\\d+\\.\\s+/.test(text)) return text.replace(/^\\d+\\.\\s+/, "- [ ] ");
+            if (/^[-*]\\s+/.test(text)) return text.replace(/^[-*]\\s+/, "- [ ] ");
+            return "- [ ] " + text;
+          });
+        }
+        var ul = document.createElement("ul");
+        var li = document.createElement("li");
+        li.className = "task-item";
+        li.setAttribute("data-checked", "false");
+        li.appendChild(document.createElement("br"));
+        ul.appendChild(li);
+        if (block) replaceElement(block, ul);
+        placeCursorAtEnd(li);
+      }
+
+      function toggleTaskCheck() {
+        restoreSelection();
+        var block = currentBlock();
+        if (block && isSourceBlock(block)) {
+          return replaceCurrentSourceLine(function (text) {
+            // - [x] → - [ ]
+            if (/^[-*]\\s+\\[x\\]/.test(text)) {
+              return text.replace(/^([-*]\\s+)\\[x\\]/, "$1[ ]");
+            }
+            // - [ ] → - [x]
+            if (/^[-*]\\s+\\[ \\]/.test(text)) {
+              return text.replace(/^([-*]\\s+)\\[ \\]/, "$1[x]");
+            }
+            // not a task → make it a checked task
+            if (/^\\d+\\.\\s+/.test(text)) return text.replace(/^\\d+\\.\\s+/, "- [x] ");
+            if (/^[-*]\\s+/.test(text)) return text.replace(/^[-*]\\s+/, "- [x] ");
+            return "- [x] " + text;
+          });
+        }
+        // Rendered block: toggle task-checked on LI
+        if (block && block.tagName === "LI" && block.classList.contains("task-item")) {
+          var wasChecked = block.classList.contains("task-checked");
+          if (wasChecked) {
+            block.classList.remove("task-checked");
+            block.setAttribute("data-checked", "false");
+          } else {
+            block.classList.add("task-checked");
+            block.setAttribute("data-checked", "true");
+          }
+          emitContentChanged(true);
+          return;
+        }
+        // Not a task item: create a checked one
+        var ul = document.createElement("ul");
+        var li = document.createElement("li");
+        li.className = "task-item task-checked";
+        li.setAttribute("data-checked", "true");
+        li.appendChild(document.createElement("br"));
+        ul.appendChild(li);
+        if (block) replaceElement(block, ul);
+        placeCursorAtEnd(li);
+      }
+
+      function indentBlock() {
+        restoreSelection();
+        document.execCommand("indent", false, null);
+      }
+
+      function outdentBlock() {
+        restoreSelection();
+        document.execCommand("outdent", false, null);
       }
 
       function insertDivider() {
@@ -773,6 +1188,16 @@ ${buildDocumentEditorInlineFormatRuntime()}
             postHeight();
             return true;
           }
+          if (command === "setEditable") {
+            var nextEditable = !!payload.editable;
+            editor.contentEditable = nextEditable ? "true" : "false";
+            isReadOnly = !nextEditable;
+            if (!nextEditable) {
+              editor.blur();
+              exitSourceEditingMode(true);
+            }
+            return true;
+          }
           if (isReadOnly) {
             if (command === "blur") editor.blur();
             return true;
@@ -786,6 +1211,10 @@ ${buildDocumentEditorInlineFormatRuntime()}
             editor.blur();
             return true;
           }
+          if (command === "exitSourceEditingMode") {
+            exitSourceEditingMode(true);
+            return true;
+          }
           if (command === "setSelection") {
             setSelectionOffsets(payload.start, payload.end);
             return true;
@@ -793,7 +1222,7 @@ ${buildDocumentEditorInlineFormatRuntime()}
           if (command === "selectNode") {
             replaceActiveMention(payload.title || "");
           } else if (command === "toggleHeading") {
-            toggleHeading(payload.level || 2);
+            toggleHeading(Math.min(6, Math.max(1, payload.level || 2)));
           } else if (command === "toggleBold") {
             applyInlineFormat("strong", "bold");
           } else if (command === "toggleItalic") {
@@ -802,11 +1231,20 @@ ${buildDocumentEditorInlineFormatRuntime()}
             applyInlineFormat("s", "strikeThrough");
           } else if (command === "toggleCode") {
             applyInlineCodeFormat();
+          } else if (command === "toggleHighlight") {
+            applyInlineFormat("mark", "hiliteColor");
           } else if (command === "toggleList") {
-            restoreSelection();
-            document.execCommand(payload.kind === "ordered" ? "insertOrderedList" : "insertUnorderedList", false, null);
+            toggleList(payload.kind === "ordered" ? "ordered" : "bullet");
+          } else if (command === "toggleTaskList") {
+            toggleTaskList();
+          } else if (command === "toggleTaskCheck") {
+            toggleTaskCheck();
           } else if (command === "toggleQuote") {
             toggleQuote();
+          } else if (command === "indentBlock") {
+            indentBlock();
+          } else if (command === "outdentBlock") {
+            outdentBlock();
           } else if (command === "insertDivider") {
             insertDivider();
           } else if (command === "insertText") {
@@ -832,7 +1270,10 @@ ${buildDocumentEditorInlineFormatRuntime()}
           postHeight();
           return;
         }
-        normalizeActiveInlineSourceMarkers(activeBlockNode || currentBlock());
+        if (isComposing) return;
+        normalizeEditorRootBlocks();
+        var block = activeBlockNode || currentBlock();
+        if (isSourceBlock(block)) updateSourceBlockClassFromText(block);
         normalizeMentionSpans();
         normalizeMarkdownShortcut();
         saveSelection();
@@ -847,10 +1288,38 @@ ${buildDocumentEditorInlineFormatRuntime()}
       });
 
       editor.addEventListener("blur", function () {
+        exitSourceEditingMode(true);
         post("blurred", {});
       });
 
+      editor.addEventListener("compositionstart", function () { isComposing = true; });
+      editor.addEventListener("compositionend", function () {
+        isComposing = false;
+        setTimeout(function () {
+          saveSelection();
+          updateActiveBlock();
+          emitContentChanged(false);
+        }, 0);
+      });
+
+      function bindKeyboardViewportExit() {
+        var viewport = window.visualViewport;
+        if (!viewport || !viewport.addEventListener) return;
+        var lastViewportHeight = viewport.height || 0;
+        viewport.addEventListener("resize", function () {
+          var nextHeight = viewport.height || 0;
+          var layoutHeight = window.innerHeight || document.documentElement.clientHeight || nextHeight;
+          var keyboardLikelyHidden = nextHeight > lastViewportHeight + 80 && nextHeight >= layoutHeight - 24;
+          lastViewportHeight = nextHeight;
+          if (!keyboardLikelyHidden) return;
+          setTimeout(function () {
+            if (document.activeElement === editor) exitSourceEditingMode(true);
+          }, 0);
+        });
+      }
+
       bindImageLongPressEvents();
+      bindKeyboardViewportExit();
 
       document.addEventListener("selectionchange", function () { saveSelection(); updateActiveBlock(); });
       ["touchstart", "pointerdown", "mousedown"].forEach(function (eventName) { editor.addEventListener(eventName, markMentionTouchIntent, true); });
@@ -858,6 +1327,31 @@ ${buildDocumentEditorInlineFormatRuntime()}
         editor.addEventListener(eventName, function () { saveSelection(); updateActiveBlock(); });
       });
       editor.addEventListener("click", function (event) {
+        // ── Task checkbox click: toggle checked state (works even in readOnly) ──
+        var taskLi = event.target && event.target.closest ? event.target.closest("li.task-item") : null;
+        if (taskLi && !isSourceBlock(taskLi)) {
+          var rect = taskLi.getBoundingClientRect();
+          var clickX = event.clientX - rect.left;
+          if (clickX < 30) {
+            event.preventDefault();
+            event.stopPropagation();
+            var wasChecked = taskLi.classList.contains("task-checked");
+            if (wasChecked) {
+              taskLi.classList.remove("task-checked");
+              taskLi.setAttribute("data-checked", "false");
+            } else {
+              taskLi.classList.add("task-checked");
+              taskLi.setAttribute("data-checked", "true");
+            }
+            emitContentChanged(true, true);
+            return;
+          }
+        }
+        // ── Non-editable mode: notify RN to enable editing ──
+        if (isReadOnly) {
+          post("requestEdit", {});
+          return;
+        }
         var mentionNode = closestMentionNode(event.target);
         if (mentionNode) {
           event.preventDefault(); event.stopPropagation(); activateMentionNode(mentionNode);

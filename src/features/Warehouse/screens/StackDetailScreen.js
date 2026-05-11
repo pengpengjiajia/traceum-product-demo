@@ -16,6 +16,7 @@ import EmptyStateBlock from "@shared/components/ui/EmptyStateBlock";
 import ToolbarIconButton from "@shared/components/ui/ToolbarIconButton";
 import { updateItem } from '@shared/database';
 import { useLanguage } from "@shared/i18n";
+import { S } from "@shared/theme/designTokens";
 
 const CARD_SIZE = 100;
 const IMAGE_RADIUS = 16;
@@ -235,20 +236,17 @@ const styles = StyleSheet.create({
   shadow3: {
     width: CARD_SIZE, height: CARD_SIZE,
     borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06 * 0.3, shadowRadius: 3 * 2.5,
+    ...S('#000', 0, 0, 7.5, 0.018),
   },
   shadow2: {
     width: '100%', height: '100%',
     borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06 * 0.4, shadowRadius: 3 * 1.2,
+    ...S('#000', 0, 0, 3.6, 0.024),
   },
   shadow1: {
     width: '100%', height: '100%',
     borderRadius: IMAGE_RADIUS, borderCurve: 'continuous',
-    shadowColor: '#000000', shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.06, shadowRadius: 3, elevation: 3,
+    ...S('#000', 0, 0, 3, 0.06),
   },
   imageContainer: {
     ...StyleSheet.absoluteFillObject,

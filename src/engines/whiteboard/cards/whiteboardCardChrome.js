@@ -1,4 +1,4 @@
-import { GLASS, SHADOW } from "@shared/theme";
+import { GLASS, S } from "@shared/theme";
 import { StyleSheet } from "react-native";
 
 export const WHITEBOARD_CARD_RADIUS = 20;
@@ -35,30 +35,21 @@ export function getWhiteboardCardShadow({
 }) {
   if (selected) {
     return {
-      shadowColor: accentColor,
-      shadowOffset: { width: 0, height: 0 },
-      shadowOpacity: 0.45,
-      shadowRadius: 18,
-      elevation: 6,
+      ...S(accentColor, 0, 0, 18, 0.45),
+      elevation: 0,
     };
   }
 
   if (elevated) {
     return {
-      shadowColor: idleColor,
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.15,
-      shadowRadius: 20,
-      elevation: 6,
+      ...S(idleColor, 0, 8, 20, 0.15),
+      elevation: 0,
     };
   }
 
   return {
-    shadowColor: idleColor,
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: SHADOW.light.elevation,
+    ...S(idleColor, 0, 0, 8, 0.06),
+    elevation: 0,
   };
 }
 
@@ -75,12 +66,19 @@ export function getWhiteboardCardBorderStyle({
     ? WHITEBOARD_CARD_SELECTED_BORDER_SCREEN_WIDTH
     : WHITEBOARD_CARD_BORDER_SCREEN_WIDTH;
 
-  const resolvedBorderColor = selected ? selectedBorderColor : borderColor;
+  if (selected) {
+    return {
+      borderColor: selectedBorderColor,
+      borderWidth: Math.max(StyleSheet.hairlineWidth, screenWidth / safeScale),
+    };
+  }
 
+  // 非选中态：仅保留上下 bevel（微妙的光影深度），左右透明
   return {
-    borderColor: resolvedBorderColor,
-    borderTopColor: selected ? selectedBorderColor : (borderTopColor || resolvedBorderColor),
-    borderBottomColor: selected ? selectedBorderColor : (borderBottomColor || resolvedBorderColor),
+    borderTopColor: borderTopColor || borderColor,
+    borderBottomColor: borderBottomColor || borderColor,
+    borderLeftColor: "transparent",
+    borderRightColor: "transparent",
     borderWidth: Math.max(StyleSheet.hairlineWidth, screenWidth / safeScale),
   };
 }

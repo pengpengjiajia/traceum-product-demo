@@ -15,7 +15,7 @@ import * as Haptics from 'expo-haptics';
 import { Svg, Defs, Pattern, Rect, Circle, Path, Polygon, Text as SvgText } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import Bounceable from '@shared/components/ui/Bounceable';
-import { getFlatPillChrome } from '@shared/theme';
+import { getFlatPillChrome , S } from '@shared/theme';
 import { findWhiteboardCardAtPoint } from './whiteboardGeometry';
 import {
     WHITEBOARD_CANVAS_SIZE,
@@ -523,11 +523,8 @@ const radialStyles = StyleSheet.create({
         borderWidth: StyleSheet.hairlineWidth,
         alignItems: 'center',
         justifyContent: 'center',
-        shadowColor: '#1C1C1E',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.09,
-        shadowRadius: 8,
-        elevation: 8,
+        ...S("#1C1C1E", 0, 2, 8, 0.09),
+        elevation: 0,
     },
     label: {
         fontSize: 9,

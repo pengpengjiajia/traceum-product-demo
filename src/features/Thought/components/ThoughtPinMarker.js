@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, View } from "react-native";
+import { S } from "@shared/theme/designTokens";
 
 export default function ThoughtPinMarker({ style }) {
   return (
@@ -36,11 +37,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#3C3C43",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.14,
-    shadowRadius: 1.5,
-    elevation: 2,
+    ...S("#000000", 0, 1, 1.5, 0.14),
+    elevation: 0,
   },
   dot: {
     width: 1.8,

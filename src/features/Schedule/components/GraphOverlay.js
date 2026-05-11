@@ -15,6 +15,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View, StyleSheet,
     Animated, Dimensions,
+    BackHandler,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -173,6 +174,16 @@ const GraphOverlay = ({
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onClose?.();
     };
+
+    // ── Android 系统返回键/侧滑返回 → 关闭图谱 ──
+    useEffect(() => {
+        if (!visible) return undefined;
+        const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+            handleClose();
+            return true; // 阻止默认行为（退出 app）
+        });
+        return () => sub.remove();
+    }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <Animated.View

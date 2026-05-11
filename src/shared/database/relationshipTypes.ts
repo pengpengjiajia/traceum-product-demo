@@ -6,6 +6,7 @@ export type LinkOrigin =
   | "upgrade"
   | "system"
   | "auto_goal_project"
+  | "action_moment"
   | "unknown";
 
 export const LINK_ORIGINS: readonly LinkOrigin[] = [
@@ -16,6 +17,7 @@ export const LINK_ORIGINS: readonly LinkOrigin[] = [
   "upgrade",
   "system",
   "auto_goal_project",
+  "action_moment",
   "unknown",
 ];
 

@@ -174,6 +174,7 @@ const styles = StyleSheet.create({
     // 外壳：仅负责定位 + 允许阴影溢出
     cardOuter: {
         position: 'absolute', width: CARD_W, overflow: 'visible',
+        borderRadius: WHITEBOARD_CARD_RADIUS,
     },
     // 第1层：本影 + 内容容器
     card: {

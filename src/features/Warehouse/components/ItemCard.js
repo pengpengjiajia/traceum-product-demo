@@ -5,7 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
 import Bounceable from "@shared/components/ui/Bounceable";
-import { GLASS, HOME_TEXT, READING, SHADOW } from "@shared/theme";
+import { GLASS, HOME_TEXT, READING, S } from "@shared/theme";
 import HOME_LAYOUT from "@shared/theme/homeLayout";
 
 /**
@@ -199,7 +199,7 @@ export const renderItemCardFactory = ({
               width: cardDimensions.cardWidth,
               height: cardDimensions.cardWidth,
               borderRadius: cardRadius,
-              shadowColor: palette.shadow,
+            ...S(palette.shadow, 0, 0, 8, 0.06),
             },
           ]}
         >
@@ -372,10 +372,8 @@ const styles = StyleSheet.create({
   },
   imageShell: {
     borderCurve: "continuous",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
   },
   imageSurface: {
     ...StyleSheet.absoluteFillObject,

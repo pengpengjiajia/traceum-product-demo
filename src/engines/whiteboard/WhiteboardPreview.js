@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, Pattern, Rect, Circle as SvgCircle } from 'react-native-svg';
 import useAdaptiveColors from '@shared/hooks/useAdaptiveColors';
 import Bounceable from '@shared/components/ui/Bounceable';
+import { S } from "@shared/theme/designTokens";
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const PREVIEW_H = 180;
@@ -127,11 +128,8 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                 alignSelf: 'center',
                 marginVertical: 24,
                 zIndex: 100,
-                shadowColor: '#1C1C1E',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.09,
-                shadowRadius: 8,
-                elevation: 4,
+                ...S("#1C1C1E", 0, 2, 8, 0.09),
+                elevation: 0,
             }}
             contentStyle={{
                 flex: 1,
@@ -219,7 +217,7 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                                     shadowOffset: { width: 0, height: 2 },
                                     shadowOpacity,
                                     shadowRadius: 8,
-                                    elevation: 2,
+                                    elevation: 0,
                                     transform: [
                                         { translateX: tx },
                                         { translateY: ty },
@@ -273,11 +271,8 @@ const WhiteboardPreview = React.memo(({ cards = [], groups = [], onPress, boardT
                 maxWidth: '80%', // 必须，防止过长撑爆父容器并被 overflow-hidden 生吞成直角
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,1)',
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 3 },
-                shadowOpacity: 0.08,
-                shadowRadius: 8,
-                elevation: 3,
+                ...S("#000", 0, 3, 8, 0.08),
+                elevation: 0,
             }}>
                 <Ionicons name="easel-outline" size={11} color={isDark ? '#8E8E93' : '#8E8E93'} />
                 <Text style={{

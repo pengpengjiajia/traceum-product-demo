@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { HOME_TEXT } from "@shared/theme";
+import { HOME_TEXT , S } from "@shared/theme";
 
 const ACTION_TIME_COL_W = 30;
 const ACTION_HEADER_TO_FIRST_ANCHOR_GAP = 6;
@@ -13,7 +13,7 @@ const ACTION_RAIL_W = 0.75;
 const ACTION_DOT_SIZE = 7.2;
 const ACTION_DOT_CURRENT_SIZE = 8.2;
 const ACTION_DOT_CENTER_Y = 8.5;
-const ACTION_IMAGE_THUMB_SIZE = 88;
+const ACTION_IMAGE_THUMB_SIZE = 48;
 export const ACTION_DESCRIPTION_ACTIVE_COLOR = "rgba(28,28,30,0.78)";
 export const ACTION_DONE_TEXT_COLOR = "#8E8E93";
 
@@ -60,11 +60,8 @@ export const actionFlowStyles = {
   },
   actionCardActive: {
     backgroundColor: "#FFFFFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 4,
+    ...S("#000", 0, 4, 12, 0.06),
+    elevation: 0,
   },
 
   // ── 行动之间的分割线 ──
@@ -127,11 +124,8 @@ export const actionFlowStyles = {
     borderRadius: ACTION_DOT_CURRENT_SIZE / 2,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.92)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 1,
+    ...S("#000", 0, 0, 3, 0.08),
+    elevation: 0,
   },
   actionRowSurfaceCurrent: {
     backgroundColor: "rgba(60,60,67,0.035)",
@@ -149,11 +143,8 @@ export const actionFlowStyles = {
     backgroundColor: "rgba(255,255,255,0.96)",
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "rgba(60,60,67,0.055)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.055,
-    shadowRadius: 7,
-    elevation: 2,
+    ...S("#000", 0, 0, 7, 0.055),
+    elevation: 0,
   },
   actionAnchorCardCurrent: {
     backgroundColor: "#FFFFFF",
@@ -162,19 +153,20 @@ export const actionFlowStyles = {
     borderColor: "rgba(60,60,67,0.05)",
   },
   timeText: {
-    fontSize: 13,
-    lineHeight: 17,
-    fontWeight: "600",
-    color: "#8E8E93",
+    fontSize: HOME_TEXT.timeAnchor.fontSize,
+    lineHeight: HOME_TEXT.timeAnchor.lineHeight,
+    fontWeight: HOME_TEXT.timeAnchor.fontWeight,
+    color: HOME_TEXT.timeAnchor.color,
     fontVariant: ["tabular-nums"],
-    letterSpacing: 0.8,
+    letterSpacing: HOME_TEXT.timeAnchor.letterSpacing,
   },
   durationText: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: "500",
-    color: "#C7C7CC",
+    fontSize: HOME_TEXT.timeAnchorDuration.fontSize,
+    lineHeight: HOME_TEXT.timeAnchorDuration.lineHeight,
+    fontWeight: HOME_TEXT.timeAnchorDuration.fontWeight,
+    color: HOME_TEXT.timeAnchorDuration.color,
     fontVariant: ["tabular-nums"],
+    letterSpacing: HOME_TEXT.timeAnchorDuration.letterSpacing,
     marginTop: 0,
   },
   // 内容体
@@ -196,11 +188,11 @@ export const actionFlowStyles = {
     minWidth: 0,
   },
   actionTitle: {
-    fontSize: HOME_TEXT.cardBody.fontSize,
-    fontWeight: "600",
-    color: HOME_TEXT.cardTitle.color,
-    lineHeight: 22,
-    letterSpacing: 0,
+    fontSize: HOME_TEXT.compactCardTitle.fontSize,
+    fontWeight: HOME_TEXT.compactCardTitle.fontWeight,
+    color: HOME_TEXT.compactCardTitle.color,
+    lineHeight: HOME_TEXT.compactCardTitle.lineHeight,
+    letterSpacing: HOME_TEXT.compactCardTitle.letterSpacing,
   },
   actionTitleDone: {
     color: ACTION_DONE_TEXT_COLOR,
@@ -211,26 +203,36 @@ export const actionFlowStyles = {
   },
   actionDescription: {
     marginTop: 4,
-    fontSize: HOME_TEXT.caption.fontSize,
-    lineHeight: 18,
-    fontWeight: "500",
-    letterSpacing: 0,
+    fontSize: HOME_TEXT.compactCardBody.fontSize,
+    lineHeight: HOME_TEXT.compactCardBody.lineHeight,
+    fontWeight: HOME_TEXT.compactCardBody.fontWeight,
+    letterSpacing: HOME_TEXT.compactCardBody.letterSpacing,
   },
   actionDescriptionDone: {
     color: ACTION_DONE_TEXT_COLOR,
     opacity: 0.72,
   },
+  actionDualPreviewRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginTop: 4,
+    gap: 4,
+  },
+  actionDualPreviewIcon: {
+    marginTop: 3,
+    flexShrink: 0,
+  },
   actionImagePreviewRow: {
     flexDirection: "row",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
-    marginTop: 8,
+    gap: 6,
+    marginTop: 6,
   },
   actionImageThumb: {
     width: ACTION_IMAGE_THUMB_SIZE,
     height: ACTION_IMAGE_THUMB_SIZE,
-    borderRadius: 20,
+    borderRadius: 10,
     overflow: "hidden",
     backgroundColor: "#F4F5F9",
   },
@@ -240,18 +242,18 @@ export const actionFlowStyles = {
   actionImageThumbImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 20,
+    borderRadius: 10,
   },
   actionImageMoreBadge: {
     width: ACTION_IMAGE_THUMB_SIZE,
     height: ACTION_IMAGE_THUMB_SIZE,
-    borderRadius: 20,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "rgba(60,60,67,0.07)",
   },
   actionImageMoreText: {
-    fontSize: 15,
+    fontSize: 12,
     lineHeight: 18,
     fontWeight: "600",
     color: "#8E8E93",
@@ -358,10 +360,10 @@ export const actionFlowStyles = {
     paddingHorizontal: 2,
   },
   daseinGroupAccent: {
-    width: 3,
-    height: 22,
-    borderRadius: 20,
-    marginRight: 10,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginRight: 8,
   },
   daseinGroupTitle: {
     flex: 1,
@@ -423,7 +425,7 @@ export const actionFlowStyles = {
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
     shadowRadius: 10,
-    elevation: 3,
+    elevation: 0,
   },
   durationScrubValue: {
     fontSize: 15,

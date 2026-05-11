@@ -15,8 +15,11 @@ import { LanguageProvider } from '@shared/i18n';
 import { ThemeProvider } from '@shared/context/ThemeContext';
 import { WallpaperProvider } from '@shared/context/WallpaperContext';
 import PlatformDialogHost from '@shared/components/ui/PlatformDialogHost';
+import { configureTypographyDefaults } from '@shared/platform/configureTypographyDefaults';
 import DatabaseReadyGate from './src/app/DatabaseReadyGate';
 import AppNavigator from './src/navigation/AppNavigator';
+
+configureTypographyDefaults();
 
 export default function App() {
   return (

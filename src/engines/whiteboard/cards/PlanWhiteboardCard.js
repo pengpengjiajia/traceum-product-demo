@@ -321,6 +321,7 @@ const PlanWhiteboardCard = ({
 const styles = StyleSheet.create({
     cardOuter: {
         position: 'absolute', width: CARD_W, overflow: 'visible',
+        borderRadius: WHITEBOARD_CARD_RADIUS,
     },
     card: {
         width: CARD_W, minHeight: CARD_H_MIN,

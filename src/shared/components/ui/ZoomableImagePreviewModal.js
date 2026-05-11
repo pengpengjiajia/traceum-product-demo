@@ -34,7 +34,6 @@ export default function ZoomableImagePreviewModal({
   uri,
   onClose,
   onDelete,
-  showCloseButton = false,
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -156,6 +155,21 @@ export default function ZoomableImagePreviewModal({
           </Animated.View>
         </GestureDetector>
 
+        {/* 左上角：关闭 */}
+        <Pressable
+          style={[styles.topButton, styles.closeButton, { top: buttonTop }]}
+          onPress={() => {
+            resetTransform();
+            onClose?.();
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="关闭图片预览"
+          hitSlop={10}
+        >
+          <Ionicons name="close" size={24} color="#FFF" />
+        </Pressable>
+
+        {/* 右上角：删除（仅传了 onDelete 时显示） */}
         {onDelete ? (
           <Pressable
             style={[styles.topButton, styles.deleteButton, { top: buttonTop }]}
@@ -165,21 +179,6 @@ export default function ZoomableImagePreviewModal({
             hitSlop={10}
           >
             <Ionicons name="trash-outline" size={22} color="#FF453A" />
-          </Pressable>
-        ) : null}
-
-        {showCloseButton ? (
-          <Pressable
-            style={[styles.topButton, styles.closeButton, { top: buttonTop }]}
-            onPress={() => {
-              resetTransform();
-              onClose?.();
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="关闭图片预览"
-            hitSlop={10}
-          >
-            <Ionicons name="close" size={24} color="#FFF" />
           </Pressable>
         ) : null}
       </Animated.View>
@@ -201,6 +200,7 @@ const styles = StyleSheet.create({
   image: {
     width: "100%",
     height: "100%",
+    borderRadius: 16,
   },
   topButton: {
     position: "absolute",
@@ -211,10 +211,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "rgba(28,28,30,0.42)",
   },
-  deleteButton: {
+  closeButton: {
     left: 18,
   },
-  closeButton: {
+  deleteButton: {
     right: 18,
   },
 });

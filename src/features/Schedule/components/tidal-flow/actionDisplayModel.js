@@ -36,6 +36,27 @@ const getActionCardDescription = (action, linkedThoughts, actionTitle) => {
     return text;
 };
 
+/**
+ * 拆分备注 vs 当日记录：
+ *   notePreview  = 行动本身的 content（plans.content）
+ *   momentPreview = 当天 action_moment 的 thought.content
+ */
+const getActionCardDualPreview = (action, linkedThoughts, actionTitle) => {
+    const noteText = normalizeActionCardText(
+        action?._bodyText || action?.content || action?.description || '',
+    );
+    const notePreview = (noteText && noteText !== actionTitle) ? noteText : '';
+
+    // linkedThoughts 可能包含 system 和 action_moment 两种
+    const momentThought = linkedThoughts.find(
+        (item) => item?.link_origin === 'action_moment',
+    );
+    const momentText = normalizeActionCardText(momentThought?.content || '');
+    const momentPreview = (momentText && momentText !== actionTitle) ? momentText : '';
+
+    return { notePreview, momentPreview };
+};
+
 const parseImageList = (value) => {
     if (Array.isArray(value)) {
         return value.filter((uri) => typeof uri === 'string' && uri.trim());
@@ -130,6 +151,8 @@ export const buildActionRowDisplayModel = (
 ) => {
     const title = action?.title?.trim() || t('domain.nodeTypes.habit', '行动');
 
+    const { notePreview, momentPreview } = getActionCardDualPreview(action, linkedThoughts, title);
+
     return {
         checked: Boolean(action?._isChecked),
         color: action?._soul?.color || '#8E9AAF',
@@ -138,6 +161,8 @@ export const buildActionRowDisplayModel = (
         durationLabel: formatActionDuration(action),
         title,
         description: getActionCardDescription(action, linkedThoughts, title),
+        notePreview,
+        momentPreview,
         imageUris: getActionCardImageUris(action, linkedThoughts),
         metaItems: getActionMetaItems(action, linkedThoughts),
     };

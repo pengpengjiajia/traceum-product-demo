@@ -12,7 +12,9 @@ const useGraphNodeNavigation = ({
     plans = [],
     onOpenPlanDetail,
     navigation,
+    onCloseGraph,
 }) => useCallback((node) => {
+    if (!node?.type || !node?.id) return; // ★ 防御：无效节点不导航
     const nodeType = node.type;
     const nodeId = String(node.id);
     const withGraphSourceParams = (params = {}) => ({
@@ -21,14 +23,20 @@ const useGraphNodeNavigation = ({
         returnToGraph: true,
     });
     const pushFromGraph = (screenName, params) => {
-        const stackNavigation = typeof navigation?.push === "function"
-            ? navigation
-            : navigation?.getParent?.();
-        if (typeof stackNavigation?.push === "function") {
-            stackNavigation.push(screenName, withGraphSourceParams(params));
-            return;
-        }
-        navigation?.navigate(screenName, withGraphSourceParams(params));
+        // ★ 先关闭图谱 overlay，再导航（避免 Android WebView + push 冲突闪退）
+        onCloseGraph?.();
+        const doNavigate = () => {
+            const stackNavigation = typeof navigation?.push === "function"
+                ? navigation
+                : navigation?.getParent?.();
+            if (typeof stackNavigation?.push === "function") {
+                stackNavigation.push(screenName, withGraphSourceParams(params));
+                return;
+            }
+            navigation?.navigate(screenName, withGraphSourceParams(params));
+        };
+        // 延迟让图谱关闭动画完成，防止 Android native 层冲突
+        setTimeout(doNavigate, 120);
     };
 
     if (nodeType === "thought" || nodeType === "diary") {
@@ -139,6 +147,6 @@ const useGraphNodeNavigation = ({
             }
         })();
     }
-}, [navigation, onOpenPlanDetail, plans]);
+}, [navigation, onCloseGraph, onOpenPlanDetail, plans]);
 
 export default useGraphNodeNavigation;

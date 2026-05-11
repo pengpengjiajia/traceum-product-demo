@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     alignItems: "center",
     justifyContent: "center",
-    elevation: 1,
+    elevation: 0,
   },
   label: {
     fontSize: 12,

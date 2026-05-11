@@ -45,6 +45,7 @@ export const thoughtRoutes = [
                     title: getScreenProductName("ThoughtPile"),
                     headerShown: false,
                     animation: 'none',
+                    gestureEnabled: false,
                 };
             }
             // 普通 pile push → 标准 iOS 侧滑

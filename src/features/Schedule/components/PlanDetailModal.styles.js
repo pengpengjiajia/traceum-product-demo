@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { SHADOW } from "@shared/theme";
+import { SHADOW, S } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -88,10 +88,7 @@ export const getStyles = (ac) =>
       backgroundColor: ac.cardBg,
       borderRadius: 20,
       marginBottom: 0,
-      shadowColor: ac.shadow,
-      shadowOffset: SHADOW.light.shadowOffset,
-      shadowOpacity: SHADOW.light.shadowOpacity,
-      shadowRadius: SHADOW.light.shadowRadius,
+      ...S(ac.shadow, 0, 0, 8, 0.06),
       elevation: SHADOW.light.elevation,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: ac.cardBorder,

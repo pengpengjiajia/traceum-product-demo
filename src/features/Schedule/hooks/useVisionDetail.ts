@@ -28,8 +28,9 @@ import type {
   VisionBioItem,
 } from "./useVisionDetail.types";
 
-type StageWithProjectCount = StageRecord & {
+type StageWithProjects = StageRecord & {
   projectCount: number;
+  projects: ProjectRecord[];
 };
 
 export default function useVisionDetail({
@@ -47,7 +48,7 @@ export default function useVisionDetail({
   const [title, setTitle] = useState("");
   const [primaryStage, setPrimaryStage] = useState<StageRecord | null>(null);
   const [primaryProjects, setPrimaryProjects] = useState<ProjectRecord[]>([]);
-  const [historicalStages, setHistoricalStages] = useState<StageWithProjectCount[]>([]);
+  const [historicalStages, setHistoricalStages] = useState<StageWithProjects[]>([]);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [localColorType, setLocalColorType] = useState(goal?.color_type || "pure");
   const [localStartDate, setLocalStartDate] = useState<string | null>(goal?.start_date || null);
@@ -81,10 +82,20 @@ export default function useVisionDetail({
         : [];
       const history = stageList
         .filter((stage) => stage.id !== currentStageId)
-        .map((stage) => ({
-          ...stage,
-          projectCount: allProjects.filter((project) => project.stage_id === stage.id).length,
-        }))
+        .map((stage) => {
+          // Time-overlap: project.start_date <= stage.end_date AND (project.end_date IS NULL OR project.end_date >= stage.start_date)
+          const matched = allProjects.filter((p) => {
+            if (!stage.start_date || !p.start_date) return false;
+            const stageEnd = stage.end_date || "9999-12-31";
+            const projEnd = p.end_date || "9999-12-31";
+            return p.start_date <= stageEnd && projEnd >= stage.start_date;
+          });
+          return {
+            ...stage,
+            projectCount: matched.length,
+            projects: matched,
+          };
+        })
         .reverse();
 
       setPrimaryStage(stageResult);
@@ -191,37 +202,7 @@ export default function useVisionDetail({
     );
   }, [goal, primaryStage]);
 
-  const handleSavePrimaryStageDate = useCallback(
-    async (dateStr: string, field: "start" | "end") => {
-      const stage = await ensurePrimaryStage();
-      if (!stage) {
-        return false;
-      }
 
-      await updateStage(
-        stage.id,
-        stage.title || "默认阶段",
-        stage.description,
-        field === "start" ? dateStr : stage.start_date,
-        field === "end" ? dateStr : stage.end_date,
-        stage.images,
-      );
-      await loadData();
-      onUpdate && onUpdate();
-      return true;
-    },
-    [ensurePrimaryStage, loadData, onUpdate],
-  );
-
-  const handleSavePrimaryStageStartDate = useCallback(
-    (dateStr: string) => handleSavePrimaryStageDate(dateStr, "start"),
-    [handleSavePrimaryStageDate],
-  );
-
-  const handleSavePrimaryStageEndDate = useCallback(
-    (dateStr: string) => handleSavePrimaryStageDate(dateStr, "end"),
-    [handleSavePrimaryStageDate],
-  );
 
   const handleSavePrimaryStageTitle = useCallback(async () => {
     const stage = await ensurePrimaryStage();
@@ -365,17 +346,11 @@ export default function useVisionDetail({
 
     Alert.alert(
       t("planning.detail.nextStage", "下一阶段"),
-      t("planning.detail.nextStageConfirmMessage", "当前阶段会归入历史，并创建一个新的当前阶段。未完成项目可以结转到新阶段，也可以留在历史阶段。"),
+      t("planning.detail.nextStageConfirmSimple", "当前阶段会归入历史，未完成项目将自动带入新阶段。"),
       [
         { text: t("common.cancel", "取消"), style: "cancel" },
         {
-          text: t("planning.detail.startWithEmptyStage", "空阶段开始"),
-          onPress: () => {
-            void runAdvanceStage(false);
-          },
-        },
-        {
-          text: t("planning.detail.carryOpenProjects", "结转未完成项目"),
+          text: t("planning.detail.confirm", "确认"),
           onPress: () => {
             void runAdvanceStage(true);
           },
@@ -414,13 +389,36 @@ export default function useVisionDetail({
       {
         options: [
           t("common.cancel", "取消"),
+          t("planning.detail.endGoal", "结束目标"),
           t("planning.detail.deleteGoal", "删除目标"),
         ],
-        destructiveButtonIndex: 1,
+        destructiveButtonIndex: 2,
         cancelButtonIndex: 0,
       },
       async (idx) => {
         if (idx === 1) {
+          Alert.alert(
+            t("planning.detail.endGoal", "结束目标"),
+            t("planning.detail.endGoalConfirm", "确定结束该目标吗？结束日期将记录为今天。"),
+            [
+              { text: t("common.cancel", "取消") },
+              {
+                text: t("planning.detail.confirmEnd", "结束"),
+                onPress: async () => {
+                  try {
+                    const today = getTodayDate();
+                    await updatePlanEndDate(goal.id, today);
+                    await updatePlanStatus(goal.id, "done");
+                    onUpdate && onUpdate();
+                    onClose && onClose();
+                  } catch (error) {
+                    console.error("end goal failed:", error);
+                  }
+                },
+              },
+            ],
+          );
+        } else if (idx === 2) {
           Alert.alert(
             t("common.delete", "删除"),
             t("planning.detail.deleteGoalConfirm", "确定删除该目标及其所有数据吗？"),
@@ -481,8 +479,6 @@ export default function useVisionDetail({
     handleSaveGoalStartDate,
     handleSaveGoalEndDate,
     handleSavePrimaryStageTitle,
-    handleSavePrimaryStageStartDate,
-    handleSavePrimaryStageEndDate,
     handleSaveTitle,
     handleMoreOptions,
   };

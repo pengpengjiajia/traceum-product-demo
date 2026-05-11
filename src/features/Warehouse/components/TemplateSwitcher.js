@@ -8,10 +8,11 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Bounceable from "@shared/components/ui/Bounceable";
+import SelectionPill from "@shared/components/ui/SelectionPill";
 import { useLanguage } from "@shared/i18n";
 import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { prompt } from "@shared/services/platformDialogs";
-import { PILL, getFlatPillChrome } from "@shared/theme";
+import { PILL } from "@shared/theme";
 import { CUSTOM_DETAIL_MODE } from "../constants/detailTemplate";
 import { ENTITY_DETAIL_SPACING } from "../screens/AddItemScreen.styles";
 import { getWarehouseDetailLabel } from "../utils/displayLabels";
@@ -150,58 +151,6 @@ const buildBlocksFromTemplate = (blocks = [], dataByTitle) =>
       tags: dataByTitle[block.title]?.tags || [],
     }));
 
-// 模板切换只允许普通 selected 态，不允许进入 spotlight 高光态
-const ModePill = ({ label, isActive, onPress, onLongPress }) => {
-  const ac = useAdaptiveColors("warehouse");
-  const isDark = ac.isDark;
-  const chrome = getFlatPillChrome({
-    isDark,
-    state: isActive ? "selected" : "inactive",
-  });
-
-  return (
-    <Bounceable
-      contentStyle={{ borderRadius: PILL_H / 2, overflow: "visible" }}
-      onPress={onPress}
-      onLongPress={onLongPress}
-    >
-      <View
-        style={{
-          borderRadius: PILL_H / 2,
-          borderCurve: "continuous",
-          ...chrome.shadowStyle,
-        }}
-      >
-        <View
-          style={{
-            height: PILL_H,
-            paddingHorizontal: 18,
-            borderRadius: PILL_H / 2,
-            overflow: "hidden",
-            backgroundColor: chrome.backgroundColor,
-            borderWidth: 1,
-            borderColor: chrome.borderColor,
-            borderTopColor: chrome.borderColor,
-            borderBottomColor: chrome.borderBottomColor,
-            borderCurve: "continuous",
-            justifyContent: "center",
-            alignItems: "center",
-          }}
-        >
-          <Text
-            style={{
-              fontSize: PILL.textSize,
-              color: chrome.textColor,
-              fontWeight: chrome.textWeight,
-            }}
-          >
-            {label}
-          </Text>
-        </View>
-      </View>
-    </Bounceable>
-  );
-};
 
 /**
  * TemplateSwitcher
@@ -234,6 +183,8 @@ export default function TemplateSwitcher({
   onTemplateStructureChange,
 }) {
   const { t } = useLanguage();
+  const ac = useAdaptiveColors("warehouse");
+  const isDark = ac.isDark;
 
   // ── 滚动保护锁（防止滑动时触发 onPress）──────────────────────────────
   const isScrollingRef = useRef(false);
@@ -372,20 +323,22 @@ export default function TemplateSwitcher({
           isScrollingRef.current = false;
         }}
       >
-        <ModePill
+        <SelectionPill
           key={CUSTOM_MODE_PILL.id}
           label={t("warehouse.detail.custom", CUSTOM_MODE_PILL.name)}
-          isActive={activeTemplateId === CUSTOM_DETAIL_MODE}
+          selected={activeTemplateId === CUSTOM_DETAIL_MODE}
+          isDark={isDark}
           onPress={handleSelectCustomTemplate}
         />
 
         {detailTemplates.map((tpl) => {
           const isActive = activeTemplateId === tpl.id;
           return (
-            <ModePill
+            <SelectionPill
               key={tpl.id}
               label={getWarehouseDetailLabel(tpl.name, t)}
-              isActive={isActive}
+              selected={isActive}
+              isDark={isDark}
               onPress={() => handleSelectTemplate(tpl)}
               onLongPress={() => handleDeleteTemplate(tpl)}
             />

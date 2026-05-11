@@ -19,6 +19,10 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: HOME_LAYOUT.content.bottomPadding,
   },
+  masonryList: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
 
   // ── Header ──
   headerRow: {
@@ -126,13 +130,14 @@ const styles = StyleSheet.create({
     color: HOME_TEXT.micro.color,
   },
 
-  // ── Masonry 布局 ──
-  masonryRow: {
-    flexDirection: "row",
-    gap: HOME_LAYOUT.thoughtMasonry.columnGap,
+  // ── 虚拟化 Masonry 布局 ──
+  masonryCellLeft: {
+    paddingLeft: HOME_LAYOUT.thoughtMasonry.sidePadding,
+    paddingRight: HOME_LAYOUT.thoughtMasonry.columnGap / 2,
   },
-  masonryCol: {
-    flex: 1,
+  masonryCellRight: {
+    paddingLeft: HOME_LAYOUT.thoughtMasonry.columnGap / 2,
+    paddingRight: HOME_LAYOUT.thoughtMasonry.sidePadding,
   },
 
   // ── 浮动添加按钮 (FAB) — 仅定位，样式由 GlassIconButton 内部管理 ──

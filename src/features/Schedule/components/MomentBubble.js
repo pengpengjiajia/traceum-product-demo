@@ -16,6 +16,7 @@ import {
   KeyboardAvoidingView,
   Modal,
 } from "react-native";
+import { S } from "@shared/theme/designTokens";
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -212,10 +213,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     minHeight: 100,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
+    ...S("#000", 0, 1, 4, 0.04),
   },
   textInput: {
     fontSize: 17,

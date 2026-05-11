@@ -16,6 +16,7 @@ import {
     toggleThoughtPin,
     getFocusStatsGlobalByDate,
     getFocusSessionsWithPlanByDate,
+    getFocusMinutesByPlanForDate,
     getStandaloneProjects,
     getUnlinkedHabits,
     getDiaries,
@@ -43,6 +44,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
     const [allPiles, setAllPiles] = useState([]);
     const [focusMinutes, setFocusMinutes] = useState(0);
     const [focusCount, setFocusCount] = useState(0);
+    const [focusMinutesByPlan, setFocusMinutesByPlan] = useState({});
     const [todayFocusSessions, setTodayFocusSessions] = useState([]);
     const [todayDiary, setTodayDiary] = useState(null);
     const [standaloneProjects, setStandaloneProjects] = useState([]);
@@ -132,15 +134,20 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
 
     const loadFocusStats = useCallback(async () => {
         try {
-            const stats = await getFocusStatsGlobalByDate(selectedDate);
+            const [stats, sessions, planMins] = await Promise.all([
+                getFocusStatsGlobalByDate(selectedDate),
+                getFocusSessionsWithPlanByDate(selectedDate),
+                getFocusMinutesByPlanForDate(selectedDate),
+            ]);
             setFocusMinutes(stats.totalMinutes);
             setFocusCount(stats.count);
-            const sessions = await getFocusSessionsWithPlanByDate(selectedDate);
             setTodayFocusSessions(sessions);
+            setFocusMinutesByPlan(planMins);
         } catch {
             setFocusMinutes(0);
             setFocusCount(0);
             setTodayFocusSessions([]);
+            setFocusMinutesByPlan({});
         }
     }, [selectedDate]);
 
@@ -331,7 +338,7 @@ const useDaseinData = ({ plans, habitLogs, habitMoods, selectedDate, isCheckedTo
         // 异步数据
         linkedThoughts, pinnedPiles, selectedPileIdx, setSelectedPileIdx,
         stagesMap, showPilePicker, setShowPilePicker,
-        allPiles, focusMinutes, focusCount, todayFocusSessions,
+        allPiles, focusMinutes, focusCount, focusMinutesByPlan, todayFocusSessions,
         todayDiary, standaloneProjects, standaloneHabits,
         todayThoughts,
         // 计算数据

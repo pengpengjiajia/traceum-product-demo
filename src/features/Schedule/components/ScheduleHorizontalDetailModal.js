@@ -74,7 +74,7 @@ const ScheduleHorizontalDetailModal = ({
   const nativeRequestClose = useCallback(
     (afterClose) => {
       onClose?.();
-      afterClose?.();
+      typeof afterClose === "function" && afterClose();
     },
     [onClose],
   );

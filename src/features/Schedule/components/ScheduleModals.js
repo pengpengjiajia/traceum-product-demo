@@ -24,6 +24,7 @@ import useAdaptiveColors from "@shared/hooks/useAdaptiveColors";
 import { useLanguage } from "@shared/i18n";
 import { getPlanTypeLabel } from "@shared/i18n/domainLabels";
 import { getTodayDate } from "@shared/utils/date";
+import { S } from "@shared/theme/designTokens";
 import Bounceable from "@shared/components/ui/Bounceable";
 
 export default function ScheduleModals({
@@ -232,11 +233,8 @@ export default function ScheduleModals({
               padding: 16,
               marginBottom: 10,
               marginHorizontal: 4,
-              shadowColor: ac.shadow,
-              shadowOffset: { width: 0, height: 0 },
-              shadowOpacity: 0.06,
-              shadowRadius: 8,
-              elevation: 2,
+              ...S(ac.shadow, 0, 0, 8, 0.06),
+              elevation: 0,
               borderWidth: 1,
               borderColor: ac.cardBorder,
             }}

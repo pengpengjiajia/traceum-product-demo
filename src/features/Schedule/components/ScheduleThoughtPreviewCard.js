@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Bounceable from "@shared/components/ui/Bounceable";
 import { useLanguage } from "@shared/i18n";
-import { GLASS, SHADOW } from "@shared/theme";
+import { GLASS, SHADOW, S } from "@shared/theme";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "./scheduleDetailSpacing";
 import { SCHEDULE_DETAIL_TEXT } from "./scheduleDetailTypography";
 
@@ -84,11 +84,8 @@ const styles = StyleSheet.create({
     borderColor: CARD_RIM_COLOR,
     borderTopColor: CARD_RIM_TOP_COLOR,
     borderBottomColor: CARD_RIM_BOTTOM_COLOR,
-    shadowColor: "#000000",
-    shadowOffset: SHADOW.light.shadowOffset,
-    shadowOpacity: SHADOW.light.shadowOpacity,
-    shadowRadius: SHADOW.light.shadowRadius,
-    elevation: 2,
+    ...S("#000", 0, 0, 8, 0.06),
+    elevation: 0,
     minHeight: SCHEDULE_DETAIL_CARD_SPACING.insetItemMinHeight,
     justifyContent: "center",
     paddingHorizontal: 16,

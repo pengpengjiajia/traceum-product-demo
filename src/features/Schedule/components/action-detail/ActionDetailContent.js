@@ -7,6 +7,7 @@ import ScheduleCenteredDetailCard from "../ScheduleCenteredDetailCard";
 import ActionDetailLinkedEntitiesSection from "./ActionDetailLinkedEntitiesSection";
 import ActionDetailScheduleSection from "./ActionDetailScheduleSection";
 import { SCHEDULE_DETAIL_CARD_SPACING } from "../scheduleDetailSpacing";
+import ActionMomentHistory from "./ActionMomentHistory";
 
 const normalizeActionText = (value) => {
   if (typeof value !== "string") {
@@ -35,6 +36,7 @@ const normalizeActionText = (value) => {
 
 const ActionDetailContent = ({ detail }) => {
   const { t } = useLanguage();
+  const [isTitleFocused, setIsTitleFocused] = React.useState(false);
   const {
     ac,
     styles,
@@ -66,6 +68,7 @@ const ActionDetailContent = ({ detail }) => {
   const hasActionImages = Array.isArray(images) && images.length > 0;
   const hasActionText = actionText.length > 0 || hasActionImages;
   const breadcrumbColor = displayParent ? ac.text2 : ac.text1;
+  const titlePlaceholder = t("planning.detail.actionNamePlaceholder", "输入行动名称...");
 
   return (
     <ScheduleCenteredDetailCard
@@ -85,10 +88,14 @@ const ActionDetailContent = ({ detail }) => {
           value={titleInput}
           onChangeText={setTitleInput}
           autoFocus={isEditingTitle}
-          onBlur={handleSaveTitle}
+          onFocus={() => setIsTitleFocused(true)}
+          onBlur={() => {
+            setIsTitleFocused(false);
+            handleSaveTitle();
+          }}
           onSubmitEditing={handleSaveTitle}
           returnKeyType="done"
-          placeholder={t("planning.detail.actionNamePlaceholder", "输入行动名称...")}
+          placeholder={isTitleFocused && !titleInput ? "" : titlePlaceholder}
           placeholderTextColor="#C7C7CC"
         />
       ) : (
@@ -181,6 +188,10 @@ const ActionDetailContent = ({ detail }) => {
         setCreateLinkedItems={setCreateLinkedItems}
         onUpdate={onUpdate}
       />
+
+      {!isCreateMode && habit?.id ? (
+        <ActionMomentHistory actionId={habit.id} ac={ac} />
+      ) : null}
     </ScheduleCenteredDetailCard>
   );
 };

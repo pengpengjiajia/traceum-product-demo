@@ -11,6 +11,16 @@
           → Android: Roboto
 ```
 
+### Android 光学校正
+
+Android 中文系统字体在同一 `fontSize/fontWeight` 下视觉更粗、更撑。为保证双端气质一致，平台差异只允许收口在：
+
+- `src/shared/theme/designTokens.js`：Android 的 h1/h2/h3/micro 小半档，`semibold` 光学校正为 `500`
+- `src/shared/platform/configureTypographyDefaults.js`：Android 全局 `maxFontSizeMultiplier = 1.1`
+- Android 自定义系统弹窗宿主：按钮高度、标题字号、字重按同一光学校正收口
+
+禁止在业务页面里为“Android 字看起来大”新增零散 `Platform.OS` 字号补丁。
+
 > 🔴 NotoSerifSC_700Bold（宋体）已全局废弃，禁止再引入。
 
 ---
@@ -102,7 +112,11 @@
 |---|---|---|
 | **pageTitle** | `25 / 31 / 600 / #111111 / -0.2` | 首页页头标题 |
 | **sectionTitle** | `17 / 24 / 600 / #111111 / -0.2` | 首页分区标题 |
-| **cardTitle** | `17 / 24 / 600 / #1C1C1E / -0.2` | 行动标题、想法卡片标题、全景卡片标题 |
+| **cardTitle** | `17 / 24 / 600 / #1C1C1E / -0.2` | 首页大卡标题、全景卡片标题 |
+| **compactCardTitle** | `15(iOS)/14(Android) / 22(iOS)/21(Android) / semibold / #1C1C1E / 0` | 当下行动卡标题、想法卡片标题 |
+| **compactCardBody** | `13(iOS)/12(Android) / 18(iOS)/17(Android) / 500 / #8E8E93 / 0` | 当下行动卡正文预览 |
+| **timeAnchor** | `13(iOS)/12(Android) / 17(iOS)/16(Android) / 500 / #8E8E93 / 0.4` | 当下行动时间锚点 |
+| **timeAnchorDuration** | `12(iOS)/11(Android) / 17(iOS)/16(Android) / 500 / #C7C7CC / 0` | 当下行动持续时长 |
 | **cardBody** | `15 / 24 / 500 / #2C2C2E / 0` | 首页卡片正文、关联想法正文 |
 | **caption** | `13 / 18 / 500 / #8E8E93 / 0.1` | 副文案、返回提示、辅助说明 |
 | **micro** | `10 / 14 / 500 / #8E8E93 / 0.2` | 时间戳、数量、实体副标题 |
@@ -147,8 +161,9 @@
 | 详情想法预览卡正文 | 13 | 400 | `ac.text3`，仅一行 |
 | 规划详情属性行 label/value | 15 / 22 | 500 | label `ac.text2`，value `ac.text1` |
 | 规划详情上下文 / 空态 | 13 / 18 | 500 | `ac.text2/ac.text3` |
-| 行动标题 (`actionTitle`) | 17 | 600 | `#1C1C1E` |
-| 时间文字 (`timeText`) | 10 | 600 | `#8E8E93` |
+| 当下行动卡标题 (`DaseinView.actionTitle`) | `HOME_TEXT.compactCardTitle` | `HOME_TEXT.compactCardTitle.fontWeight` | `#1C1C1E` |
+| 当下行动卡正文预览 (`DaseinView.actionDescription`) | `HOME_TEXT.compactCardBody` | `HOME_TEXT.compactCardBody.fontWeight` | 跟随行动正文状态色 |
+| 当下时间锚点 (`DaseinView.timeText/durationText`) | `HOME_TEXT.timeAnchor/timeAnchorDuration` | 500 | `#8E8E93/#C7C7CC` |
 
 ---
 
