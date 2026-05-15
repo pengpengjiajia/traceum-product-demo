@@ -1,75 +1,111 @@
-# Traceum Product Brief
+# Traceum 产品说明
 
-## One-Sentence Product Definition
+## 一句话定义
 
-Traceum helps a person connect thoughts, objects, goals, actions, and reviews into one personal memory and action system.
+Traceum 是一个把个人想法、实体、目标、行动和回望连接起来的个人记忆与行动系统。
 
-## Problem
+## 背景问题
 
-Many personal records are not actually lost, but they become unusable because they are stored as isolated fragments:
+很多人并不是没有记录，而是记录越来越多之后，记录失去了可用性。
 
-- notes are separated from goals
-- goals are separated from actions
-- objects and entities are separated from memory
-- daily records are separated from long-term review
-- reflection happens after the fact, but rarely changes the next action
+常见问题包括：
 
-The product assumption is that a person's records become more useful when they can be connected, revisited, and acted on.
+- 笔记变成堆积，难以重新进入行动。
+- Todo 只关心完成，不关心为什么做。
+- 目标写在一个地方，每天做的事在另一个地方。
+- 物品、人物、地点、项目都留下了记录，但彼此之间没有结构。
+- 复盘变成回忆过去，而不是帮助自己理解变化。
 
-## Target User
+Traceum 的出发点是：个人记录不应该只是一个仓库，它应该逐渐形成一个能被理解和使用的系统。
 
-Traceum is designed for users who:
+## 目标用户
 
-- already record thoughts, actions, or life materials
-- feel their records are fragmented
-- are in a transition period and need to clarify direction
-- want more than a simple note list or task list
-- care about the relationship between memory, self-understanding, and action
+Traceum 当前主要面向这类用户：
 
-## Product Structure
+- 有记录习惯，但觉得内容越来越碎片化。
+- 正在经历转型、迷茫、毕业、实习、换方向等阶段。
+- 需要把长期目标拆成项目和行动。
+- 不满足于简单笔记或简单待办。
+- 希望从自己的生活材料里看见关系、方向和变化。
 
-Traceum organizes the user experience around four movements:
+## 产品假设
 
-1. Record: capture thoughts, objects, actions, and current moments.
-2. Relate: connect materials through mentions, graph links, whiteboard cards, and planning relationships.
-3. Act: turn direction into projects, actions, and focus.
-4. Review: revisit history and understand what changed.
+Traceum 的核心产品假设有三个：
 
-## Design Decisions
+1. 记录的价值不只在内容本身，也在内容之间的关系。
+2. 行动不只是任务完成，也是长期目标和个人变化的证据。
+3. 回望不应该只做统计，而应该帮助用户重新理解自己。
 
-### 1. Use graph relationships instead of isolated folders
+## 产品结构
 
-Folders are useful for storage, but they hide cross-context relationships. Traceum uses a relationship graph to show how thoughts, entities, goals, projects, and actions connect.
+Traceum 用四层结构组织个人系统：
 
-### 2. Keep whiteboard interaction spatial
+| 层级 | 代表内容 | 产品价值 |
+| --- | --- | --- |
+| 材料层 | 想法、实体、当下记录 | 保存原始经验和生活材料 |
+| 关系层 | @提及、白板、图谱 | 让内容之间的连接可见 |
+| 行动层 | 目标、项目、行动、专注 | 把方向转化为当下推进 |
+| 回望层 | 时间线、趋势、复盘 | 从历史中理解变化 |
 
-Some thinking is not linear. The whiteboard gives users a spatial way to organize cards, compare materials, and form structure from fragments.
+这四层不是四个孤立功能，而是同一个产品系统的不同侧面。
 
-### 3. Treat current action as part of memory
+## 关键设计取舍
 
-Actions are not only tasks to finish. They are evidence of what a person is moving toward. Traceum connects actions back to goals, thoughts, and review.
+### 1. 不把产品做成纯笔记
 
-### 4. Make review a product module, not an afterthought
+纯笔记适合保存内容，但不擅长让内容重新进入行动。Traceum 保留记录能力，但更强调关系、行动和回望。
 
-Review is not just analytics. It is a way to see continuity across records, projects, actions, and attention.
+### 2. 不把目标管理做成纯任务列表
 
-## MVP Evaluation Criteria
+任务列表容易只关注“完成了什么”。Traceum 更关心“这个行动属于什么方向、来自什么材料、之后如何被回看”。
 
-This MVP is considered useful if a reviewer can understand:
+### 3. 使用白板承载非线性思考
 
-- what problem the product is trying to solve
-- how the modules relate to each other
-- why it is not just another notes app
-- how the installable Android build demonstrates the concept
-- what can be improved in the next iteration
+很多想法在初期不是线性的。白板让用户通过卡片位置、连接和空间关系整理材料，适合构思、归纳和比较。
 
-## Next Iteration
+### 4. 使用关系图谱表达长期结构
 
-The next product iteration should focus on:
+图谱不是装饰性的可视化，而是产品中的关系层：它把想法、实体、目标、项目和行动放在同一张网络里，帮助用户看见分散记录之间的联系。
 
-- smoother Android whiteboard and graph gesture performance
-- clearer onboarding for first-time users
-- stronger demo data for product review
-- screenshot and short video walkthrough for GitHub and resume presentation
-- sharper separation between MVP experience and future commercial release
+### 5. 把回望做成核心模块
 
+回望不是最后生成一张统计图，而是帮助用户看见自己的关注、行动、材料和方向如何变化。
+
+## MVP 范围
+
+当前 Android MVP 已覆盖：
+
+- 想法记录与详情编辑
+- 白板卡片整理
+- 关系图谱探索
+- 目标、项目、行动相关流程
+- 实体仓库和实体小记
+- 回望相关页面
+- Android production APK 构建与安装体验
+
+## 当前不足
+
+这个版本仍有明确的迭代空间：
+
+- 新用户第一次打开时，产品概念还需要更强引导。
+- 部分复杂手势场景仍需要更多真机测试。
+- 演示数据还不够完整，影响第一次体验效率。
+- 作品集展示还需要补充截图和短视频。
+
+## 下一步计划
+
+下一轮更适合聚焦在三件事：
+
+1. 让新用户在 3 分钟内理解“记录、关联、行动、回望”的主线。
+2. 补齐一组高质量演示数据和截图，让产品价值不用解释也能看懂。
+3. 对白板和图谱做更细的 Android 真机性能验证。
+
+## 面试讨论价值
+
+这个项目可以用于讨论：
+
+- 如何从个人痛点抽象出产品问题；
+- 如何把抽象概念拆成可用的信息架构；
+- 如何在 MVP 中平衡功能完整度和体验稳定性；
+- 如何用真实安装包验证产品，而不是只停留在原型图；
+- 一个学生/实习生候选人如何独立推进一个复杂产品想法。

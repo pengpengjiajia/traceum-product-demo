@@ -1,41 +1,48 @@
 # Traceum v0.1.0 Android MVP
 
-Release date: 2026-05-15
+发布日期：2026-05-15
 
-## Build
+## 安装包信息
 
-- Platform: Android
-- Build profile: `production-apk`
-- Channel: `production`
-- Version code: `12`
-- EAS build ID: `96799275-9893-4fe2-ad1a-7a5fd907c425`
-- APK file: `Traceum-v0.1.0-android-production.apk`
-- SHA-256: `02ed1752f00b354bdef194d5ece333d96e1b025604ec2674a605db7cdf3cdf64`
+| 字段 | 内容 |
+| --- | --- |
+| 平台 | Android |
+| 构建方式 | Expo/EAS `production-apk` |
+| 发布渠道 | production |
+| versionCode | `12` |
+| EAS Build ID | `96799275-9893-4fe2-ad1a-7a5fd907c425` |
+| APK 文件 | `Traceum-v0.1.0-android-production.apk` |
+| SHA-256 | `02ed1752f00b354bdef194d5ece333d96e1b025604ec2674a605db7cdf3cdf64` |
 
-## Included Experience
+## 本版本包含
 
-- thought recording and detail editing
-- whiteboard card organization
-- relationship graph exploration
-- planning and current-action flows
-- entity warehouse and notes
-- review-related product surfaces
+- 想法记录与详情编辑
+- 白板卡片组织
+- 关系图谱探索
+- 目标、项目和当下行动流程
+- 实体仓库与实体小记
+- 回望相关页面
 
-## Recent Focus
+## 最近重点
 
-This build includes recent Android-side work around:
+这个 APK 包含近期围绕 Android 体验做的收口：
 
-- whiteboard gesture and zoom behavior
-- relationship graph node sizing during zoom-out
-- production APK build through Expo/EAS
+- 白板缩放和拖动手势的可用性修复
+- 关系图谱缩小时节点视觉比例修正
+- Android production APK 云端构建
 
-## Known Status
+## 版本定位
 
-This is an MVP demo build for product portfolio and internship discussion. It is installable and usable for product review, but it should not be treated as a final commercial release.
+这是一个用于产品作品集和实习面试讨论的 Android MVP 体验包。
 
-## Install
+它适合用来体验产品主线、理解模块结构和讨论后续迭代方向；它还不是最终商业发布版本。
 
-After this repository is published, the APK should be attached to the GitHub Release for this tag. The temporary EAS install page is:
+## 下载
+
+GitHub Release 页面：
+
+https://github.com/pengpengjiajia/traceum-product-demo/releases/tag/v0.1.0
+
+临时 EAS 安装页：
 
 https://expo.dev/accounts/changxuan/projects/memory-warehouse/builds/96799275-9893-4fe2-ad1a-7a5fd907c425
-

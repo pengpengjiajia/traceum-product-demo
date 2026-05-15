@@ -2,72 +2,104 @@
 
 ![Traceum icon](assets/traceum-icon.png)
 
-Traceum is an Android MVP for personal memory, reflection, and action planning. It explores one product question:
+Traceum 是一个面向个人记录、关系整理、行动推进和回望复盘的 Android MVP。
 
-> How can a person turn fragmented thoughts, objects, goals, and daily actions into a connected system that can be reviewed and acted on?
+它想解决的问题不是“再做一个笔记 App”，而是：
 
-This repository is a public product demo package. It intentionally does not include source code. The goal is to present the product concept, interaction structure, and installable Android build.
+> 当一个人的想法、物品、长期目标、当下行动和回望记录越来越分散时，能不能把它们重新组织成一个可理解、可行动、可回看的个人系统？
 
-## Download
+这是一个公开的产品展示仓库。仓库不包含源码，只用于展示产品思路、MVP 体验包和产品经理作品集材料。
 
-- Android APK: see [GitHub Releases](https://github.com/pengpengjiajia/traceum-product-demo/releases/latest)
-- Temporary EAS build page: https://expo.dev/accounts/changxuan/projects/memory-warehouse/builds/96799275-9893-4fe2-ad1a-7a5fd907c425
+## 体验安装
 
-Current build:
+- Android APK：见 [GitHub Releases](https://github.com/pengpengjiajia/traceum-product-demo/releases/latest)
+- EAS 构建页：https://expo.dev/accounts/changxuan/projects/memory-warehouse/builds/96799275-9893-4fe2-ad1a-7a5fd907c425
 
-| Field | Value |
+| 信息 | 内容 |
 | --- | --- |
-| Version | v0.1.0 MVP |
-| Platform | Android |
-| Build profile | production-apk |
-| Channel | production |
-| Version code | 12 |
-| Build date | 2026-05-15 |
-| APK checksum | `02ed1752f00b354bdef194d5ece333d96e1b025604ec2674a605db7cdf3cdf64` |
+| 当前版本 | `v0.1.0 MVP` |
+| 平台 | Android |
+| 构建方式 | Expo/EAS `production-apk` |
+| 发布渠道 | production |
+| versionCode | `12` |
+| 构建日期 | 2026-05-15 |
+| APK SHA-256 | `02ed1752f00b354bdef194d5ece333d96e1b025604ec2674a605db7cdf3cdf64` |
 
-## Product Positioning
+## 产品定位
 
-Traceum is built for people whose records are scattered across notes, tasks, items, goals, and reflections. Instead of treating these as separate lists, Traceum turns them into a connected personal system:
+Traceum 面向已经有记录习惯，但逐渐感到记录碎片化的人。
 
-- thoughts become reusable materials
-- goals and projects become long-term directions
-- actions become concrete present-tense movement
-- items and entities become part of memory and context
-- review turns past records into visible structure
+这类用户可能有很多笔记、待办、物品记录、长期目标和阶段性复盘，但这些内容常常被不同工具切开：
 
-The product is not only a note-taking app. It is closer to a personal operating layer for "recording, relating, acting, and reviewing".
+- 想法被存在笔记里，但很少重新进入行动。
+- 目标写得很清楚，但和每天做的事脱节。
+- 物品、地点、人物、项目都留下痕迹，但彼此之间没有关系。
+- 复盘通常只是回顾过去，而不是帮助下一步行动。
 
-## Core Modules
+Traceum 的产品假设是：**个人记录真正有价值的部分，不只是内容本身，而是内容之间的关系，以及这些关系如何推动行动和回望。**
 
-| Module | What it does |
-| --- | --- |
-| Thought and whiteboard | Capture thoughts, place cards on a spatial canvas, and organize fragmented materials visually. |
-| Relationship graph | Show links between thoughts, goals, projects, actions, and entities as a graph. |
-| Planning and actions | Convert long-term direction into projects, actions, and current focus. |
-| Entity warehouse | Manage important objects/entities and connect them with notes and relationships. |
-| Review | Revisit historical records and understand how attention, action, and memory changed over time. |
+## 核心机制
 
-## My Role
+Traceum 用四个动作组织产品体验：
 
-This project was designed and driven as a product work sample:
+| 动作 | 含义 | 产品表现 |
+| --- | --- | --- |
+| 记录 | 捕捉想法、实体、当下行动和生活材料 | 想法记录、实体仓库、当下记录 |
+| 关联 | 让碎片之间形成可见关系 | @提及、关系图谱、白板连线 |
+| 行动 | 把长期方向落到项目和当下动作 | 目标、项目、行动、专注流 |
+| 回望 | 从历史记录里看见变化和结构 | 回望页、趋势、时间线 |
 
-- defined the target user and core product problem
-- designed the information architecture across thoughts, entities, goals, actions, and review
-- iterated on mobile interaction patterns such as whiteboard gestures, graph zooming, and current-action flows
-- coordinated Android production APK builds through Expo/EAS
-- used product reasoning and repeated device feedback to refine the MVP
+## 核心模块
 
-## Current Scope
+| 模块 | 解决的问题 | 设计重点 |
+| --- | --- | --- |
+| 想法与白板 | 碎片想法难以整理 | 用卡片和空间布局承载非线性思考 |
+| 关系图谱 | 记录之间的关系不可见 | 把想法、实体、目标、项目、行动放到同一张关系网络里 |
+| 目标与行动 | 长期方向难以下沉到今天 | 从目标、项目到具体行动，形成可执行链路 |
+| 实体仓库 | 物品/实体记录和记忆脱节 | 把实体作为长期记忆和关系的锚点 |
+| 回望系统 | 复盘停留在流水账 | 从时间、趋势和关系里看见个人变化 |
 
-This build is an MVP/demo package for product discussion and internship portfolio review. It is suitable for:
+## 推荐体验路径
 
-- installing and experiencing the Android product flow
-- evaluating product thinking, feature structure, and interaction direction
-- discussing future product manager internship fit
+第一次体验时，可以按这个顺序理解产品：
 
-It is not presented as a fully commercial release. Some interaction details and performance edges may continue to evolve.
+1. 新建一个想法，记录一个正在思考的问题。
+2. 进入白板，把想法卡片放到空间中整理。
+3. 建立目标或项目，把想法转化成后续行动。
+4. 打开关系图谱，观察想法、实体、目标和行动之间的连接。
+5. 进入回望相关页面，理解历史记录如何被重新组织。
 
-## Repository Contents
+## 作为产品作品集的重点
+
+这个项目重点展示的是产品经理能力，而不是单纯展示代码量。
+
+我在这个项目中主要完成了：
+
+- 定义目标用户、核心问题和产品假设。
+- 设计“记录、关联、行动、回望”的产品结构。
+- 规划想法、实体、目标、项目、行动之间的数据和信息架构。
+- 设计移动端白板、关系图谱、当下行动、实体仓库等关键交互。
+- 基于 Android 真机体验持续修正性能和手势问题。
+- 使用 Expo/EAS 完成 Android production APK 云端构建。
+- 将 MVP 整理为可安装、可展示、可讨论的作品集版本。
+
+## 当前状态
+
+这个版本适合作为产品实习面试和作品集讨论材料：
+
+- 可以安装体验 Android MVP。
+- 可以看到完整产品方向和模块结构。
+- 可以讨论需求判断、交互取舍、信息架构和后续迭代。
+
+它还不是最终商业版本。后续仍需要继续完善：
+
+- 新用户引导和空状态示例。
+- Android 白板和关系图谱的极端场景性能。
+- 更完整的演示数据和截图材料。
+- 更短的视频 walkthrough。
+- iOS/TestFlight 或正式应用商店分发。
+
+## 仓库内容
 
 ```text
 .
@@ -78,9 +110,18 @@ It is not presented as a fully commercial release. Some interaction details and 
 │   ├── product-brief.md
 │   └── release-notes-v0.1.0.md
 └── release-assets/
-    └── Traceum-v0.1.0-android-production.apk  # local only, uploaded to GitHub Release
+    └── Traceum-v0.1.0-android-production.apk  # 仅本地保留，GitHub 上通过 Release 分发
 ```
 
-## Privacy and Source Code
+## 关于源码
 
-This public repository does not include the application source code, private engineering notes, local build configuration, or development history. The APK is provided only as an installable demo artifact.
+这个公开仓库不包含应用源码、私有工程文档、本地配置或开发历史。
+
+原因是当前仓库用于产品展示和面试沟通，重点是让面试官快速理解：
+
+- 我做了什么产品；
+- 为什么这样设计；
+- 现在可以体验到什么；
+- 后续如何迭代。
+
+源码暂不公开，APK 仅作为可安装的 MVP 体验包提供。
