@@ -1,0 +1,5 @@
+release-assets/*.apk
+release-assets/*.aab
+dist/
+.DS_Store
+
