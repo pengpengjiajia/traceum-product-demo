@@ -10,7 +10,7 @@ This repository is a public product demo package. It intentionally does not incl
 
 ## Download
 
-- Android APK: see [GitHub Releases](releases/latest)
+- Android APK: see [GitHub Releases](https://github.com/pengpengjiajia/traceum-product-demo/releases/latest)
 - Temporary EAS build page: https://expo.dev/accounts/changxuan/projects/memory-warehouse/builds/96799275-9893-4fe2-ad1a-7a5fd907c425
 
 Current build:
@@ -84,4 +84,3 @@ It is not presented as a fully commercial release. Some interaction details and 
 ## Privacy and Source Code
 
 This public repository does not include the application source code, private engineering notes, local build configuration, or development history. The APK is provided only as an installable demo artifact.
-
