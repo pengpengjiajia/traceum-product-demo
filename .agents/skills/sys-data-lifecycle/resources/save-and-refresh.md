@@ -11,12 +11,12 @@
 
 ## Save-on-Back
 
-想法和实体共享同一个保存时机：页面被移除时由 `beforeRemove` 触发保存。
+想法和实体共享同一个保存时机：页面移除前必须先保存。native-stack 下的 BioDetail 用 `usePreventRemove` 拦截移除，保存完成后再放行原 action；其它普通栈页面可继续由 `beforeRemove` 触发保存。
 
 ```text
 BioDetailScreen
   useBioEditor 初始化 state + ref
-  beforeRemove -> saveNow()
+  usePreventRemove -> saveNow() -> dispatch 原返回 action
     new  -> insertThought(...) -> syncMentionLinks(...)
     old  -> updateThought(...) -> syncMentionLinks(...)
 

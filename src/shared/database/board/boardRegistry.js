@@ -2,23 +2,132 @@ import { db } from "../core";
 import { hardDeleteThoughtTree } from "../lifecycleCleanup";
 import { DEFAULT_PLANNING_BOARD_ID } from "../planningProjectionConfig";
 
+const PLANNING_BOARD_STATUS = "__planning_board__";
+const PLANNING_BOARD_TITLE = "规划空间";
+const UNCATEGORIZED_BOARD_ID = "__uncategorized_board__";
+const PROTECTED_BOARD_IDS = new Set([
+  DEFAULT_PLANNING_BOARD_ID,
+  UNCATEGORIZED_BOARD_ID,
+]);
+
+const normalizeBoardId = (boardId) => String(boardId || "");
+
+const mergePlanningBoardProjectionRows = async (table, idColumn, legacyBoardId, canonicalBoardId) => {
+  await db.runAsync(
+    `
+      INSERT INTO ${table} (board_id, ${idColumn}, x, y, width, height, board_group_id, created_at, updated_at)
+      SELECT ?, ${idColumn}, x, y, width, height, board_group_id, created_at, updated_at
+        FROM ${table}
+       WHERE board_id = ?
+      ON CONFLICT(board_id, ${idColumn}) DO UPDATE SET
+        x = excluded.x,
+        y = excluded.y,
+        width = excluded.width,
+        height = excluded.height,
+        board_group_id = excluded.board_group_id,
+        updated_at = excluded.updated_at
+    `,
+    canonicalBoardId,
+    legacyBoardId,
+  );
+  await db.runAsync(`DELETE FROM ${table} WHERE board_id = ?`, legacyBoardId);
+};
+
+const mergeLegacyPlanningBoard = async (legacyBoardId, canonicalBoardId) => {
+  if (!legacyBoardId || legacyBoardId === canonicalBoardId) return;
+
+  await db.runAsync(
+    "UPDATE thoughts SET parent_id = ? WHERE parent_id = ?",
+    canonicalBoardId,
+    legacyBoardId,
+  );
+  await mergePlanningBoardProjectionRows(
+    "board_thought_items",
+    "thought_id",
+    legacyBoardId,
+    canonicalBoardId,
+  );
+  await mergePlanningBoardProjectionRows(
+    "board_item_items",
+    "item_id",
+    legacyBoardId,
+    canonicalBoardId,
+  );
+  await db.runAsync(
+    `
+      INSERT INTO planning_board_items (board_id, plan_id, x, y, width, height, created_at, updated_at)
+      SELECT ?, plan_id, x, y, width, height, created_at, updated_at
+        FROM planning_board_items
+       WHERE board_id = ?
+      ON CONFLICT(board_id, plan_id) DO UPDATE SET
+        x = excluded.x,
+        y = excluded.y,
+        width = excluded.width,
+        height = excluded.height,
+        updated_at = excluded.updated_at
+    `,
+    canonicalBoardId,
+    legacyBoardId,
+  );
+  await db.runAsync("DELETE FROM planning_board_items WHERE board_id = ?", legacyBoardId);
+  await db.runAsync(
+    "UPDATE board_notes SET board_id = ? WHERE board_id = ?",
+    canonicalBoardId,
+    legacyBoardId,
+  );
+  await db.runAsync(
+    "UPDATE board_groups SET board_id = ? WHERE board_id = ?",
+    canonicalBoardId,
+    legacyBoardId,
+  );
+  await db.runAsync(
+    "UPDATE thoughts SET status = '__legacy_planning_board__', updated_at = ? WHERE id = ?",
+    Date.now(),
+    legacyBoardId,
+  );
+};
+
 export const getOrCreatePlanningBoard = async () => {
   try {
-    const existing = await db.getFirstAsync(
-      "SELECT id, title, type FROM thoughts WHERE type = 'board' AND status = '__planning_board__' AND deleted_at IS NULL",
-    );
-    if (existing) return existing;
-
-    const boardId = DEFAULT_PLANNING_BOARD_ID;
     const now = Date.now();
-    await db.runAsync(
-      "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, 'board', '__planning_board__', ?, ?)",
-      boardId,
-      "规划空间",
-      now,
-      now,
+    const existingCanonical = await db.getFirstAsync(
+      "SELECT id, title, type FROM thoughts WHERE id = ?",
+      DEFAULT_PLANNING_BOARD_ID,
     );
-    return { id: boardId, title: "规划空间", type: "board" };
+
+    if (!existingCanonical) {
+      await db.runAsync(
+        "INSERT INTO thoughts (id, title, type, status, created_at, updated_at) VALUES (?, ?, 'board', ?, ?, ?)",
+        DEFAULT_PLANNING_BOARD_ID,
+        PLANNING_BOARD_TITLE,
+        PLANNING_BOARD_STATUS,
+        now,
+        now,
+      );
+    } else {
+      await db.runAsync(
+        "UPDATE thoughts SET title = ?, type = 'board', status = ?, deleted_at = NULL, updated_at = ? WHERE id = ?",
+        existingCanonical.title || PLANNING_BOARD_TITLE,
+        PLANNING_BOARD_STATUS,
+        now,
+        DEFAULT_PLANNING_BOARD_ID,
+      );
+    }
+
+    const legacyBoards = await db.getAllAsync(
+      "SELECT id FROM thoughts WHERE type = 'board' AND status = ? AND deleted_at IS NULL AND id != ?",
+      PLANNING_BOARD_STATUS,
+      DEFAULT_PLANNING_BOARD_ID,
+    );
+
+    for (const legacyBoard of legacyBoards) {
+      await mergeLegacyPlanningBoard(legacyBoard.id, DEFAULT_PLANNING_BOARD_ID);
+    }
+
+    return await db.getFirstAsync(
+      "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
+      DEFAULT_PLANNING_BOARD_ID,
+    );
   } catch (e) {
     console.error("getOrCreatePlanningBoard failed:", e);
     return null;
@@ -41,17 +150,19 @@ export const getCategoryIdByBoardId = async (boardId) => {
 export const getOrCreateUncategorizedBoard = async () => {
   try {
     const existing = await db.getFirstAsync(
-      "SELECT id, title, type FROM thoughts WHERE id = '__uncategorized_board__' AND type = 'board'",
+      "SELECT id, title, type FROM thoughts WHERE id = ? AND type = 'board'",
+      UNCATEGORIZED_BOARD_ID,
     );
     if (existing) return existing;
 
     const now = Date.now();
     await db.runAsync(
-      "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES ('__uncategorized_board__', '未分类', 'board', ?, ?)",
+      "INSERT INTO thoughts (id, title, type, created_at, updated_at) VALUES (?, '未分类', 'board', ?, ?)",
+      UNCATEGORIZED_BOARD_ID,
       now,
       now,
     );
-    return { id: "__uncategorized_board__", title: "未分类", type: "board" };
+    return { id: UNCATEGORIZED_BOARD_ID, title: "未分类", type: "board" };
   } catch (e) {
     console.error("getOrCreateUncategorizedBoard failed:", e);
     return null;
@@ -105,33 +216,29 @@ export const cleanupSubcategoryBoards = async () => {
     const subcategories = await db.getAllAsync(
       "SELECT id, board_id FROM categories WHERE parent_id IS NOT NULL AND board_id IS NOT NULL",
     );
-    for (const subcategory of subcategories) {
-      await hardDeleteThoughtTree(db, subcategory.board_id);
-      await db.runAsync(
-        "UPDATE categories SET board_id = NULL WHERE id = ?",
-        subcategory.id,
-      );
-    }
-
     const topCategories = await db.getAllAsync(
       "SELECT board_id FROM categories WHERE parent_id IS NULL AND board_id IS NOT NULL",
     );
     const legacyGoalBoards = await db.getAllAsync(
       "SELECT board_id FROM plans WHERE type = 'goal' AND board_id IS NOT NULL",
     );
-    const validBoardIds = new Set([
+    const reservedBoardIds = new Set([
+      ...PROTECTED_BOARD_IDS,
       ...topCategories.map((category) => category.board_id),
       ...legacyGoalBoards.map((goal) => goal.board_id),
-    ]);
+    ].map(normalizeBoardId));
 
-    const allBoards = await db.getAllAsync(
-      "SELECT id FROM thoughts WHERE type = 'board'",
-    );
-    for (const board of allBoards) {
-      if (!validBoardIds.has(board.id)) {
-        await hardDeleteThoughtTree(db, board.id);
+    const subcategoryBoardIds = [
+      ...new Set(subcategories.map((subcategory) => normalizeBoardId(subcategory.board_id))),
+    ].filter(Boolean);
+    for (const boardId of subcategoryBoardIds) {
+      if (!reservedBoardIds.has(boardId)) {
+        await hardDeleteThoughtTree(db, boardId);
       }
     }
+    await db.runAsync(
+      "UPDATE categories SET board_id = NULL WHERE parent_id IS NOT NULL AND board_id IS NOT NULL",
+    );
 
     const boardsToFix = await db.getAllAsync(
       "SELECT id, title FROM thoughts WHERE type = 'board' AND title LIKE '% · 规划空间'",

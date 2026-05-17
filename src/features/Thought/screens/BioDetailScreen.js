@@ -6,17 +6,21 @@ import {
   Keyboard,
   KeyboardAvoidingView,
 } from "react-native";
+import { useFocusEffect, usePreventRemove } from "@react-navigation/native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import styles, { BIO_DETAIL_TOP_BAR_ICON_SIZE } from "./BioDetailScreen.styles";
 import useBioEditor from "@engines/thought-template/useBioEditor";
 import BioDetailBody from "../components/bio-detail/BioDetailBody";
 import BioDetailModals from "../components/bio-detail/BioDetailModals";
+import useSafeTimeout from "@shared/hooks/useSafeTimeout";
 import GlassIconButton from "@shared/components/ui/GlassAddButton";
 import { useLanguage } from "@shared/i18n";
 import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { showActionSheetWithOptions } from "@shared/services/platformDialogs";
 import { screenKeyboardAvoidBehavior } from "@shared/platform/platformCapabilities";
 import {
+  getActionCapturesByDate,
+  getDiaryCategoryIds,
   getItem,
   getOrCreateCategoryBoard,
   getOrCreateUncategorizedBoard,
@@ -25,10 +29,11 @@ import {
   getThought,
   updateItem as updateItemDB,
 } from "@shared/database";
-import { getActionMomentThoughtsByDate } from "@shared/database/thoughts/thoughtActionLinks";
 
 const INLINE_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g;
 const INLINE_IMAGE_DELETE_ALERT_DELAY_MS = 160;
+const DIARY_ROOT_CATEGORY_ID = "cat_thought_diary";
+const DATE_TITLE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const MORE_ACTION_IDS = {
   date: "date",
   iterate: "iterate",
@@ -98,7 +103,23 @@ function removeInlineImageFromContent(text, previewImage) {
   return source;
 }
 
+function getBioItemParentId(item) {
+  const parentId = item?.parent_id ?? item?.parentId ?? null;
+  return parentId == null ? null : String(parentId);
+}
+
+function resolveBioItemDiaryDate(item) {
+  const explicitDate = typeof item?.date === "string" ? item.date.trim() : "";
+  if (explicitDate) return explicitDate;
+
+  const titleDate = typeof item?.title === "string" ? item.title.trim() : "";
+  if (DATE_TITLE_REGEX.test(titleDate)) return titleDate;
+
+  return null;
+}
+
 export default function BioDetailScreen({ route, navigation }) {
+  const setSafeTimeout = useSafeTimeout();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
   const topBarVisibility = useRef(new Animated.Value(1)).current;
@@ -165,6 +186,7 @@ export default function BioDetailScreen({ route, navigation }) {
     plantAs,
     handleDeleteLog,
     saveNowRef,
+    skipBeforeRemoveSaveRef,
     pickImages,
     pickInlineImage,
     removeImage,
@@ -175,6 +197,7 @@ export default function BioDetailScreen({ route, navigation }) {
     handleCreateNewEntity,
     handleSelectSuggestion,
     handleOpenMiniGraph,
+    setContextMentionNodes,
   } = useBioEditor({
     bioItem,
     onSave,
@@ -189,27 +212,108 @@ export default function BioDetailScreen({ route, navigation }) {
   });
 
   // ── Diary action moments ──
-  const isDiary = bioItem?.type === "diary";
-  const diaryDate = isDiary ? bioItem?.date : null;
+  const [diaryCategoryIds, setDiaryCategoryIds] = useState([
+    DIARY_ROOT_CATEGORY_ID,
+  ]);
+  const [resolvedDiaryCandidate, setResolvedDiaryCandidate] = useState(null);
   const [actionMoments, setActionMoments] = useState([]);
 
   useEffect(() => {
-    if (!diaryDate) {
-      setActionMoments([]);
-      return;
-    }
+    let cancelled = false;
+
     (async () => {
       try {
-        const map = await getActionMomentThoughtsByDate(diaryDate);
-        // Flatten: map is { [actionId]: [momentObj, ...] }
-        const flat = Object.values(map).flat();
-        setActionMoments(flat);
-      } catch (e) {
-        console.error("loadActionMoments failed:", e);
-        setActionMoments([]);
+        const ids = await getDiaryCategoryIds();
+        if (cancelled) return;
+        setDiaryCategoryIds(
+          ids.length ? ids.map((id) => String(id)) : [DIARY_ROOT_CATEGORY_ID],
+        );
+      } catch (error) {
+        console.error("loadDiaryCategoryIds failed:", error);
+        if (!cancelled) {
+          setDiaryCategoryIds([DIARY_ROOT_CATEGORY_ID]);
+        }
       }
     })();
-  }, [diaryDate]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    setResolvedDiaryCandidate(null);
+    if (!bioItem?.id) return;
+    if (getBioItemParentId(bioItem)) return;
+    if (bioItem?.source === "diary" || bioItem?.type === "diary") return;
+    if (bioItem?.type && bioItem.type !== "thought") return;
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const row = await getThought(String(bioItem.id));
+        if (!cancelled) {
+          setResolvedDiaryCandidate(row || null);
+        }
+      } catch (error) {
+        console.error("resolveDiaryCandidate failed:", error);
+        if (!cancelled) {
+          setResolvedDiaryCandidate(null);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bioItem]);
+
+  const diaryCategoryIdSet = useMemo(
+    () => new Set(diaryCategoryIds),
+    [diaryCategoryIds],
+  );
+  const diaryCandidate = resolvedDiaryCandidate || bioItem;
+  const diaryParentId = getBioItemParentId(diaryCandidate);
+  const isDiary = Boolean(
+    diaryCandidate &&
+      (diaryCandidate.source === "diary" ||
+        diaryCandidate.type === "diary" ||
+        (diaryParentId && diaryCategoryIdSet.has(diaryParentId))),
+  );
+  const diaryDate = isDiary ? resolveBioItemDiaryDate(diaryCandidate) : null;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!diaryDate) {
+        setActionMoments([]);
+        return undefined;
+      }
+      let cancelled = false;
+
+      (async () => {
+        try {
+          const map = await getActionCapturesByDate(diaryDate);
+          // Flatten: map is { [actionId]: [momentObj, ...] }
+          const flat = Object.values(map)
+            .flat()
+            .sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+          if (!cancelled) {
+            setActionMoments(flat);
+          }
+        } catch (e) {
+          console.error("loadActionMoments failed:", e);
+          if (!cancelled) {
+            setActionMoments([]);
+          }
+        }
+      })();
+
+      return () => {
+        cancelled = true;
+      };
+    }, [diaryDate]),
+  );
 
   // 监听键盘显示/隐藏
   useEffect(() => {
@@ -225,14 +329,41 @@ export default function BioDetailScreen({ route, navigation }) {
     };
   }, [setKeyboardVisible]);
 
-  // ── beforeRemove：页面被移除时自动保存（覆盖右滑返回、goBack 等所有场景）──
+  // ── native-stack 移除拦截：先保存，再放行原返回 action ──
+  const isHandlingBeforeRemoveRef = useRef(false);
+  const pendingBioDetailRemoveActionRef = useRef(null);
+  const [isBioDetailRemoveAllowed, setIsBioDetailRemoveAllowed] = useState(false);
+
+  usePreventRemove(!readOnly && !isBioDetailRemoveAllowed, ({ data }) => {
+    if (isHandlingBeforeRemoveRef.current) return;
+    isHandlingBeforeRemoveRef.current = true;
+
+    const allowRemove = () => {
+      pendingBioDetailRemoveActionRef.current = data.action;
+      setIsBioDetailRemoveAllowed(true);
+    };
+
+    if (skipBeforeRemoveSaveRef.current) {
+      allowRemove();
+      return;
+    }
+
+    Promise.resolve(saveNowRef.current())
+      .catch((error) => {
+        console.error("[BioDetailScreen] save before remove failed:", error);
+      })
+      .finally(allowRemove);
+  });
+
   useEffect(() => {
-    const unsubscribe = navigation.addListener("beforeRemove", () => {
-      // 立即保存（取消 debounce timer）
-      saveNowRef.current();
-    });
-    return unsubscribe;
-  }, [navigation, saveNowRef]);
+    if (!isBioDetailRemoveAllowed || !pendingBioDetailRemoveActionRef.current) {
+      return;
+    }
+
+    const action = pendingBioDetailRemoveActionRef.current;
+    pendingBioDetailRemoveActionRef.current = null;
+    navigation.dispatch(action);
+  }, [isBioDetailRemoveAllowed, navigation]);
 
   const handleOpenPlantMenu = useCallback(() => {
     InteractionManager.runAfterInteractions(() => {
@@ -495,7 +626,7 @@ export default function BioDetailScreen({ route, navigation }) {
       };
 
       dismissEditorKeyboardForModal();
-      setTimeout(() => {
+      setSafeTimeout(() => {
         Alert.alert(
           t("thoughts.editor.deleteImageTitle", "删除图片"),
           t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
@@ -515,7 +646,14 @@ export default function BioDetailScreen({ route, navigation }) {
         );
       }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
-    [content, dismissEditorKeyboardForModal, handleTextChange, readOnly, t],
+    [
+      content,
+      dismissEditorKeyboardForModal,
+      handleTextChange,
+      readOnly,
+      setSafeTimeout,
+      t,
+    ],
   );
 
   const handleRequestDeleteBottomImage = useCallback(
@@ -530,7 +668,7 @@ export default function BioDetailScreen({ route, navigation }) {
       if (indexToRemove < 0) return;
 
       dismissEditorKeyboardForModal();
-      setTimeout(() => {
+      setSafeTimeout(() => {
         Alert.alert(
           t("thoughts.editor.deleteImageTitle", "删除图片"),
           t("thoughts.editor.deleteImageMessage", "确定删除这张图片？"),
@@ -545,7 +683,14 @@ export default function BioDetailScreen({ route, navigation }) {
         );
       }, INLINE_IMAGE_DELETE_ALERT_DELAY_MS);
     },
-    [dismissEditorKeyboardForModal, images, readOnly, removeImage, t],
+    [
+      dismissEditorKeyboardForModal,
+      images,
+      readOnly,
+      removeImage,
+      setSafeTimeout,
+      t,
+    ],
   );
 
   const animateTopBar = useCallback(
@@ -658,6 +803,8 @@ export default function BioDetailScreen({ route, navigation }) {
           onScroll={handleBodyScroll}
           actionMoments={actionMoments}
           momentDate={diaryDate}
+          currentNodeId={bioItem?.id}
+          onContextMentionNodesChange={setContextMentionNodes}
         />
       </KeyboardAvoidingView>
 

@@ -20,6 +20,7 @@ import { openWhiteboard } from "@shared/navigation/openWhiteboard";
 import { prompt } from "@shared/services/platformDialogs";
 import { getTodayDate } from "@shared/utils/date";
 
+const PILE_LINKED_PLANS_DEFER_MS = 380;
 const getSelectionSourceKind = (item) => (item?.type === "pile" ? "pile" : "content");
 
 export default function useThoughtsScreenActions({
@@ -47,6 +48,7 @@ export default function useThoughtsScreenActions({
   handleSubCategoryAdd,
   moveDraftItems = [],
   onClearMoveDraftItems,
+  deferPileLinkedPlans = false,
 }) {
   const { t } = useLanguage();
   const [pileLinkedPlans, setPileLinkedPlans] = useState([]);
@@ -242,7 +244,7 @@ export default function useThoughtsScreenActions({
         ? THOUGHT_UNCATEGORIZED_ID
         : activeDrawerTab;
 
-    navigation.navigate("BioDetail", {
+    navigation.push("BioDetail", {
       bioItem: null,
       onSave: handleSaveFromDetail
         ? async (newItem) => {
@@ -454,8 +456,14 @@ export default function useThoughtsScreenActions({
   }, [currentPile?.id]);
 
   useEffect(() => {
-    loadPileLinkedPlans();
-  }, [loadPileLinkedPlans]);
+    if (!currentPile?.id || !deferPileLinkedPlans) {
+      loadPileLinkedPlans();
+      return undefined;
+    }
+
+    const timer = setTimeout(loadPileLinkedPlans, PILE_LINKED_PLANS_DEFER_MS);
+    return () => clearTimeout(timer);
+  }, [currentPile?.id, deferPileLinkedPlans, loadPileLinkedPlans]);
 
   const editBarPinLabel = useMemo(
     () => selectedItems.length > 0 && selectedItems.every((thought) => thought.is_pinned === 1),

@@ -115,14 +115,24 @@ export default function useThoughtInput({ navigation, loadThoughts, loadDiaries 
         }
     }, [loadThoughts]);
 
+    const pushBioDetail = useCallback((params) => {
+        const stackNavigation =
+            typeof navigation.push === 'function' ? navigation : navigation.getParent?.();
+        if (typeof stackNavigation?.push === 'function') {
+            stackNavigation.push('BioDetail', params);
+            return;
+        }
+        navigation.navigate('BioDetail', params);
+    }, [navigation]);
+
     // --- 编辑（跳转 BioDetail） ---
     const startEditing = useCallback((diary) => {
-        navigation.navigate('BioDetail', {
+        pushBioDetail({
             bioItem: diary,
             onSave: handleSaveFromDetail,
             onDelete: handleDeleteFromDetail,
         });
-    }, [navigation, handleSaveFromDetail, handleDeleteFromDetail]);
+    }, [pushBioDetail, handleSaveFromDetail, handleDeleteFromDetail]);
 
     // --- 取消编辑 ---
     const cancelEditing = useCallback(() => {

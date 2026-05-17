@@ -17,6 +17,7 @@ const requireNotInSource = (source, snippet, label) => {
 const ddlSource = readSource("src/shared/database/schema/databaseDdl.js");
 const backupSchemaSource = readSource("src/shared/database/backupSchema.js");
 const boardThoughtsSource = readSource("src/shared/database/board/boardThoughts.js");
+const boardRegistrySource = readSource("src/shared/database/board/boardRegistry.js");
 const dragHandlersSource = readSource(
   "src/features/Thought/hooks/useWhiteboardDragHandlers.ts",
 );
@@ -56,6 +57,33 @@ const thoughtQueriesSource = readSource("src/shared/database/thoughts/thoughtQue
     boardThoughtsSource,
     snippet,
     `boardThoughts missing projection lifecycle snippet: ${snippet}`,
+  ),
+);
+
+[
+  "const PROTECTED_BOARD_IDS = new Set([",
+  "DEFAULT_PLANNING_BOARD_ID",
+  "UNCATEGORIZED_BOARD_ID",
+  "const reservedBoardIds = new Set([",
+  "...PROTECTED_BOARD_IDS",
+  "const subcategoryBoardIds = [",
+  "UPDATE categories SET board_id = NULL WHERE parent_id IS NOT NULL AND board_id IS NOT NULL",
+].forEach((snippet) =>
+  requireInSource(
+    boardRegistrySource,
+    snippet,
+    `cleanupSubcategoryBoards must only clean explicit subcategory boards and protect system boards: ${snippet}`,
+  ),
+);
+
+[
+  "const allBoards = await db.getAllAsync",
+  "hardDeleteThoughtTree(db, board.id)",
+].forEach((snippet) =>
+  requireNotInSource(
+    boardRegistrySource,
+    snippet,
+    `cleanupSubcategoryBoards must not sweep-delete every unreferenced board: ${snippet}`,
   ),
 );
 
